@@ -1,4 +1,5 @@
 import { howText } from "../calc/how";
+import { NO_BALANCE } from "./cashread";
 import { describe, it, expect } from "vitest";
 import { cashStatement } from "./cashstmt";
 import { diagnose, health, improve, insights } from "./cashread";
@@ -100,7 +101,7 @@ describe("현금흐름 풀이", () => {
     expect(h.runway).toBe(1);
     expect(h.rows[2]!.level).toBe("warn");
     expect(howText(h.rows[2]!.how)).toContain("2026-04-10");
-    expect(health(cf).runway).toBe(cf.end / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
+    expect(health(cf).runway).toBe(cf.end! / cf.spendMonthly);   // 지난 해처럼 오늘 잔액이 없으면 표의 기말 잔액 그대로
     expect(howText(health(cf).rows[2]!.how)).toContain("2026-03-31");
     for (const [k] of h.rows[2]!.how!) expect(renderCash(cf, soon)).toContain(k);   // 셈은 표로 함께 보인다
     expect(renderCash(cf, soon)).toContain(h.rows[2]!.a);
@@ -112,6 +113,29 @@ describe("현금흐름 풀이", () => {
     expect(h.rows[2]!.a).toContain("보류");
     expect(h.verdict).not.toContain("현금 회수가");
     expect(renderCash(cf, null)).toContain("보류");
+  });
+  it("초기이월이 없어 잔액을 모르면 결론도 유동성은 보류라고 적는다", () => {
+    const h = health({ ...cf, end: null });
+    expect(h.rows[2]!.a).toContain("보류");
+    expect(h.verdict).not.toContain("현금 회수가");
+    expect(h.verdict).toContain(NO_BALANCE);
+  });
+  it("현금 창출이 미흡하면 유동성을 몰라도 경고 신호가 없다고 하지 않는다", () => {
+    const low = { ...cf, Y: { ...cf.Y, op: cf.Y.rec.profit / 2 } };
+    for (const h of [health(low, null), health({ ...low, end: null })]) {
+      expect(h.rows[1]!.a).toContain("미흡");
+      expect(h.verdict).toContain("현금 회수가");
+      expect(h.verdict).toContain("유동성은");
+      expect(h.verdict).not.toContain("경고 신호가 없습니다");
+    }
+  });
+  it("현금 창출이 양호하고 현금 보유만 「참고」면 회수가 늦다고 하지 않는다", () => {
+    const good = { ...cf, Y: { ...cf.Y, op: cf.Y.rec.profit * 1.2 } }, soon = { date: "20260410", balance: 0, deposit: 0, monthOut: 0, nextEnd: "20260531", out: 0, loans: [], corpOut: 0, debts: [] };
+    for (const h of [health(good, { ...soon, balance: good.spendMonthly * 2, monthOut: 0 }), health({ ...good, spendMonthly: 0 }, soon)]) {
+      expect(h.rows.map((r) => r.level)).toEqual(["ok", "ok", "info"]);
+      expect(h.verdict).not.toContain("현금 회수가");
+      expect(h.verdict).toContain(h.rows[2]!.a);
+    }
   });
   it("세 칸 부호로 상태를 판정한다", () => {
     const d = diagnose(cf);

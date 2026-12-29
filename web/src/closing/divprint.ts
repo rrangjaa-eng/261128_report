@@ -4,6 +4,7 @@ import { mdDot } from "../calc/util";
 import { escapeHtmlValue as esc } from "../escape";
 import type { ClosingModel } from "./build";
 import { articleTodos } from "./articles";
+import { finalWords } from "./yearwords";
 import { signBox, whoText, type Who } from "../report/who";
 import { cnt, pct, pctT, wonT } from "../calc/money";
 
@@ -40,7 +41,7 @@ export function dividendSheet(m: ClosingModel, who?: Who): string {
   const factHtml = facts.length ? `<table class="grid"><tbody>${facts.slice(0, 8).map((f) => `<tr${f.label.startsWith("=") ? ' class="sum"' : ""}><td>${esc(f.label)}</td><td class="n">${wonT(f.amount, "모름")}</td></tr>`).join("")}</tbody></table>${facts.length > 8 ? `<p class="remark">※ 기타 ${cnt(facts.length - 8)}행은 화면에서 봅니다.</p>` : ""}` : "";
   const items = ([["사유", list(a.reasons, 4)], ["판단 근거", factHtml], ["배당 총액별 세금·건강보험료", levels], ["배당과 급여(상여) 견주기", payout], ["할 일", list(todos, 2, "ol")]] as [string, string][])
     .filter(([, h]) => h);
-  return `<article class="doc kdoc div-sheet">
+  return finalWords(m, `<article class="doc kdoc div-sheet">
 <header class="kdoc-head"><h1 class="kdoc-title">${y}년 이익잉여금 처분·배당 판단</h1><div class="kdoc-top">${signBox(who)}</div></header>
 <table class="kdoc-info">
 <tr><th>작성일</th><td>${dot(m.asOf)}</td><th>기준일</th><td>${dot(m.st.to)} 장부${m.cashAsOf ? `(현금은 ${dot(m.cashAsOf)})` : ""}</td></tr>
@@ -51,5 +52,5 @@ export function dividendSheet(m: ClosingModel, who?: Who): string {
 <p class="remark">※ ${esc(a.timing)}</p></section>
 ${items.map(([t, h], i) => `<section class="item"><h2>${i + 1}. ${t}</h2>${h}</section>`).join("\n")}
 <p class="note">모든 숫자는 장부로 산출한 추정값이며 세율·한도·주주총회 절차는 세무사 확인이 필요합니다. 당기순이익은 12월 31일 결산 전표가 들어오면 「확정」으로 바뀝니다.</p>
-</article>`;
+</article>`);
 }

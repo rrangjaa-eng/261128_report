@@ -17,7 +17,7 @@ export function cashStatementOf(inp: CheckInputs, date: string): CashStatement {
   if (!m) memo.set(inp, (m = new Map()));
   let r = m.get(date);
   if (!r) {
-    r = cashStatement(inp.opening ? normalizeOpening(inp.opening.rows).entries : [], normalizeJournal(inp.journalRows).lines, date);
+    r = cashStatement(inp.opening ? normalizeOpening(inp.opening.rows).entries : null, normalizeJournal(inp.journalRows).lines, date);
     m.set(date, r);
   }
   return r;

@@ -13,6 +13,8 @@ export type Level = "ok" | "warn" | "info";
 const BIG = 10_000_000;
 const label = (k: CashKey) => ITEMS.find(([x]) => x === k)![2];
 
+/** 초기이월을 못 받아 잔액을 모를 때 쓰는 말 한 벌. */
+export const NO_BALANCE = "초기이월 자료가 없어 현금 잔액을 알 수 없습니다.";
 export interface HealthRow { q: string; a: string; level: Level; /** 자금 화면이 줄마다 나눠 보이는 같은 셈 */ how?: How }
 export interface Health { verdict: string; level: Level; rows: HealthRow[]; runway: number | null }
 /** 오늘 장부 잔액과 곧 나갈 확실한 출금(자금 전망의 달마다 출금 그대로, 어림·들어올 금액은 넣지 않음). 본인 확인표가 한 번 셈하고(report/fromCalc.ts) 현금 보유 개월 수와 배당 판단이 함께 쓴다. */
@@ -35,12 +37,12 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   rows.push(r.profit > 0 ? { q: "수익성 (세전이익)", a: `흑자 — 세전이익 ${wonT(r.profit)}`, level: "ok" } : { q: "수익성 (세전이익)", a: `적자 — 세전손실 ${wonT(r.profit)}`, level: "warn" });
   if (P.op > 0 && P.op >= r.profit * 0.8) rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `양호 — 영업활동 현금흐름 ${wonT(P.op)}`, level: "ok" });
   else rows.push({ q: "현금 창출 (영업활동 현금흐름)", a: `미흡 — 영업활동 현금흐름 ${wonT(P.op)} (매출채권 ${r.ar < 0 ? wonT(-r.ar) : "0원"} 증가)`, level: r.profit <= 0 ? "warn" : "info" });
-  const cash = soon ? soon.balance - soon.monthOut : cf.end, deposit = soon?.deposit ?? cf.deposit;
+  const cash = soon ? soon.balance - soon.monthOut : cf.end, deposit = soon?.deposit ?? cf.deposit ?? 0;
   const cashText = soon
     ? `현금 잔액 ${wonT(soon.balance)}(${toIso(soon.date)})${soon.monthOut ? ` − 이달 말까지 나갈 확실한 출금 ${wonT(soon.monthOut)} = ${wonT(cash)}` : ""}`
-    : `현금 잔액 ${wonT(cash)}(${toIso(cf.to)})`;
-  const runway = soon !== null && cf.spendMonthly > 0 ? cash / cf.spendMonthly : null;
-  if (runway !== null) {
+    : cash === null ? `보류: ${NO_BALANCE}` : `현금 잔액 ${wonT(cash)}(${toIso(cf.to)})`;
+  const runway = soon !== null && cash !== null && cf.spendMonthly > 0 ? cash / cf.spendMonthly : null;
+  if (runway !== null && cash !== null) {
     // 정기예금·적금은 현금 잔액에 없지만 회사 자산이라, 더하면 넉넉할 때는 「주의」 대신 「참고」로 낮춘다.
     const withDep = (cash + Math.max(deposit, 0)) / cf.spendMonthly;
     const level: Level = runway >= 3 ? "ok" : runway >= 1.5 || withDep >= 3 ? "info" : "warn";
@@ -50,8 +52,11 @@ export function health(cf: CashStatement, soon?: SoonCash | null): Health {
   } else rows.push({ q: "유동성 (현금 보유 개월 수)", a: soon === null ? "보류: 오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다." : cashText, level: "info" });
   const warn = rows.filter((x) => x.level === "warn");
   if (!warn.length && rows.every((x) => x.level === "ok")) return { verdict: "양호합니다 — 흑자이고, 영업활동 현금흐름이 이익을 뒷받침하며, 현금 보유도 충분합니다.", level: "ok", rows, runway };
-  if (!warn.length && soon === null) return { verdict: "수익성과 현금 창출에는 경고 신호가 없습니다 — 유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다.", level: "info", rows, runway };
-  if (!warn.length) return { verdict: "흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.", level: "info", rows, runway };
+  // 잔액을 몰라 유동성을 판단하지 못해도, 현금 창출이 미흡하면 그것부터 말한다.
+  const unknown = soon === null ? "유동성은 오늘 예금 잔액을 확인한 뒤 판단합니다." : cash === null ? `유동성은 판단하지 못했습니다. ${NO_BALANCE}` : "";
+  const slow = rows[1]!.level !== "ok";
+  if (!warn.length) return { verdict: slow ? `흑자이지만 현금 회수가 이익을 따라오지 못하고 있습니다 — 회수가 지연되지 않는 한 매출이 늘 때 나타나는 모습입니다.${unknown && ` ${unknown}`}`
+    : `수익성과 현금 창출에는 경고 신호가 없습니다 — ${unknown || `유동성은 ${rows[2]!.a}입니다. 함께 살펴보세요.`}`, level: "info", rows, runway };
   return { verdict: `주의가 필요합니다 — ${warn.map((x) => x.q.split(" (")[0]).join(" · ")}에서 경고 신호가 있습니다.`, level: "warn", rows, runway };
 }
 
@@ -116,8 +121,8 @@ export function insights(cf: CashStatement): Insight[] {
   const dep = c["정기넣음"] + c["정기찾음"];
   if (c["정기넣음"] && Math.abs(dep) >= 1_000_000) out.push({ title: "정기예금·적금 가입·해지가 있었습니다", body: `${span} 정기예금·적금에 ${wonT(-c["정기넣음"])}을 가입하고 ${wonT(c["정기찾음"])}을 회수했습니다(순증감 ${signedWonT(dep)}).`, look: "정기예금은 현금 잔액에서 제외되지만 회사 자산입니다. 중도 해지 가능 여부(만기)를 확인해 두세요.", level: "info" });
   if (cf.months.length > 1) {
-    const low = lowestMonth(cf.months, "end")!, last = cf.months.at(-1)!;
-    out.push({ title: `월말 현금 잔액이 가장 낮았던 달은 ${low.month}월입니다`, body: `${low.month}월 말 잔액 ${wonT(low.end)}, 현재(${last.month}월 말) 잔액 ${wonT(last.end)}입니다.`, look: "행사 대금 회수 전 달에 잔액이 낮아지는지 매년 같은 시기를 비교하세요.", level: "info" });
+    const ends = cf.months.flatMap((m) => (m.end === null ? [] : [{ month: m.month, end: m.end }])), low = lowestMonth(ends, "end"), last = ends.at(-1);
+    if (low && last) out.push({ title: `월말 현금 잔액이 가장 낮았던 달은 ${low.month}월입니다`, body: `${low.month}월 말 잔액 ${wonT(low.end)}, 현재(${last.month}월 말) 잔액 ${wonT(last.end)}입니다.`, look: "행사 대금 회수 전 달에 잔액이 낮아지는지 매년 같은 시기를 비교하세요.", level: "info" });
   }
   return out;
 }

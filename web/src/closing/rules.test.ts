@@ -23,7 +23,7 @@ describe("세법 기준표", () => {
 describe("기준표 해", () => {
   it("그해 값이 따로 없으면 앞 해 값을 쓰되 확인 필요", () => { expect(rule("최저한세율", 2026).status).toBe("확인 필요"); });
   it("그해 값이 있으면 자료확인", () => { expect(rule("법인세율", 2026).status).toBe("자료확인"); });
-  it("살펴본 해 뒤는 확인 필요", () => { expect(rule("법인세율", 2027).status).toBe("확인 필요"); });
+  it("살펴본 해 뒤는 확인 필요", () => { expect(rule("법인세율", 2028).status).toBe("확인 필요"); });
 });
 
 describe("조문을 받을 수 있는 법령", () => {
@@ -95,5 +95,28 @@ describe("낼·받을 국세 10원 아래 버림(payWon)", () => {
     expect(payWon(12_349)).toBe(12_340);
     expect(payWon(-12_349)).toBe(-12_340);
     expect(payWon(9)).toBe(0);
+  });
+});
+
+// 2026-12-22 공포, 2027-01-01 시행 법률(소득세법 제22151호·법인세법 제22148호·조세특례제한법 제22152호) 원문과 대조한 값.
+describe("2027년 값(1-4)", () => {
+  it("바뀐 값: 사업소득 원천세율 2%, 장기요양 13.90%", async () => {
+    const { withholdOf, withholdRates } = await import("./rules");
+    expect(withholdRates(2027)).toEqual([0.02, 0.08]);
+    expect(withholdOf(2027).rates).toEqual([0.02, 0.08, 0.03]);   // 1월엔 작년에 3%로 뗀 지급도 남는다
+    expect(rule("장기요양보험료비율", 2027)).toMatchObject({ value: 0.139, status: "자료확인" });
+  });
+  it("원문에서 바뀌지 않은 것을 본 값은 자료확인, 시행령·시행규칙 값은 새해 개정 전이라 확인 필요", () => {
+    for (const k of ["법인세율", "최저한세율", "접대비기본한도_중소", "이월결손금공제율_일반", "소득세율", "기본공제", "근로소득공제", "근로소득세액공제", "배당원천세율", "기타소득원천세율", "건강보험료율"] as const)
+      expect(rule(k, 2027).status, k).toBe("자료확인");
+    for (const k of ["대손충당금률", "인정이자율", "기타소득필요경비율", "통합고용공제액", "승용차비용한도_기록없음", "농어촌특별세율", "중소기업매출상한"] as const)
+      expect(rule(k, 2027).status, k).toBe("확인 필요");
+  });
+  it("승용차 감가상각 한도는 산 날로 가른다: 2027년 전 800만, 뒤 700만(전기·수소차 1,000만)", async () => {
+    const { carDepCap } = await import("./rules");
+    expect(carDepCap("20261231", 2027)).toBe(8_000_000);
+    expect(carDepCap("20270101", 2027)).toBe(7_000_000);
+    expect(carDepCap("20270101", 2030)).toBe(7_000_000);
+    expect(carDepCap(null, 2027)).toBe(8_000_000);
   });
 });

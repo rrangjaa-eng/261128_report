@@ -246,8 +246,10 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
   for (const [card, ts] of cardTrades) for (const t of ts) companyOf.set(t, card);
   if (cards) {
     cardPending = { byCard: new Map(), unlinked: { count: 0, amount: 0 }, costExcluded: 0, rows: [] };
+    // 작년 목록은 1~3월에만 다시 받는다(확장 prevYearOpen). 4월부터는 전표상태가 멈춘 채 남으므로 올해 것만 「미반영」으로 센다.
+    const openFrom = `${+asOf.slice(0, 4) - (+asOf.slice(4, 6) <= 3 ? 1 : 0)}0101`;
     for (const u of cards) {
-      if (!CARD_NOT_BOOKED.has(u.state)) continue;
+      if (!CARD_NOT_BOOKED.has(u.state) || u.date < openFrom) continue;
       const d = u.date, amt = u.amount, cost = u.cost, card = companyOf.get(u.card);
       cardPending.rows.push({ date: d, card: card ?? "", shop: u.shopName, account: u.acctName, state: u.state === "1" ? "확정 가능" : "미추천", amount: amt, cost });
       if (cost) { cardPending.costExcluded += amt; continue; }
@@ -275,7 +277,9 @@ export function recurringOutflows(lines: JournalLine[], plan: PlanItem[], asOf: 
     }
     // 다음 결제 = 끝난 달 사용 + 그 앞 달 말에 안 낸 앞 달 사용 − 끝난 달 1일부터 낸 돈.
     const m1 = lastClosed, m2 = addMonths(lastClosed, -1), payFrom = m1 + "01";
-    const listFrom = cards.reduce((a, u) => (monthOf(u.date) < a ? monthOf(u.date) : a), m1);
+    // 장부 줄이 있는 달부터만 센다: 목록에는 예전 해 사용도 남아 있어(확장 yearSave), 낸 전표를 모르는 달 사용이 모두 밀린 몫으로 쌓이지 않게.
+    const bookFrom = all.reduce((a, l) => (l.date >= histFrom && monthOf(l.date) < a ? monthOf(l.date) : a), m1);
+    const listFrom = cards.reduce((a, u) => { const m = monthOf(u.date); return m < a && m >= bookFrom ? m : a; }, m1);
     /** 그 카드의 m2 말에 안 낸 m2 사용(실제 2026-12-24: 쓴 달 안에 바로 내는 카드에서 다음 결제가 부풀던 것).
      *  달마다 낸 돈은 먼저 밀린 앞 몫(두 달 넘게 지난 것까지)에 대고, 넘는 만큼만 그 달 사용을 바로 낸 것으로 본다.
      *  두 달 지난 몫은 다음 결제에 넣지는 않는다(예전 어긋남이 남지 않게).

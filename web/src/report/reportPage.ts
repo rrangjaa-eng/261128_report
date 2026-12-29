@@ -9,7 +9,7 @@ import type { ReportModel } from "./model";
 import type { PayoutChecks } from "../payouts/checks";
 import { payoutOff } from "../payouts/keys";
 import type { ViewState } from "./docs";
-import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, teamOf, teamPicker, unlinkOtherMonth } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, teamOf, teamPicker, linkToOwn } from "./docs";
 import { buildOwnParts, type OwnData } from "./fromCalc";
 import { job, type Job } from "../slowly";
 import { profitOf, sum } from "./derive";
@@ -357,7 +357,7 @@ export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutC
   return { model: { ...model, payouts }, st: { ...st, added: new Set(saved?.add) } };
 }
 
-export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] } }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
+export function mountReport(el: HTMLElement, backend: Backend & { isView?: () => boolean }, today: () => string, own: { state: () => { data: OwnData | null; st: ViewState; checks?: PayoutChecks; captures: import("../localstore").Captures; minCash: number | null; targets?: Record<string, number>; goals?: Record<string, Record<string, number>>; fixes?: import("../calc/fixes").CheckFixes; corpTax?: import("../calc/cashflow").CashEvent[]; outlooks?: import("../calc/outlook").ReportOutlook[]; loanDue?: import("../calc/loans").LoanDue; loanState?: import("../calc/loans").LoanStates; manualOut?: import("../calc/manualout").ManualOut[] }; partOf?: (ref: string) => string | null }, onEdits?: (e: Edits) => void, mgEl?: HTMLElement, onEvent?: (ev: SiteEvent) => void,
   /** side: 보고 옆 칸(내기 전 확인표, 쓰는 쪽이 현황과 같은 결과로 만든다). logToday: 오늘 적은 일지 수. sources: 넣을 항목 「회사 기한」의 신고 일정(결산)과 업무일지. */
   ui: { side: () => string; logToday: () => number; sources?: () => { filings: ExtraCtx["filings"]; entries: Parameters<typeof deadlineHints>[0] }; who?: WhoSource } = { side: () => "", logToday: () => 0 }) {
   let hist: History = { weeks: {}, months: {} };
@@ -583,7 +583,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
     const added = r.screen === "team" ? [] : chosenExtras(extras, r.screen, mh, ex);
     if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft, ordering });
-    const doc = r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? unlinkOtherMonth(renderCeoMonth(mh, st, added), m, data.model) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg);
+    const doc = linked(r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? renderCeoMonth(mh, st, added) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg), m, data.model);
     const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
     edSt = raw.past ? [] : editsNow(raw, data, doc, ch.week);
@@ -603,6 +603,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     document.title = docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`;
   }
 
+  /** 숫자 링크를 근거 화면에 실제로 있는 줄로만(docs.ts linkToOwn). */
+  const linked = (html: string, m: ReportModel, now: ReportModel) => linkToOwn(html, m, now, (ref) => !own.partOf || own.partOf(ref) !== null);
   /** 「경영관리 보고」(#mgmt/…): 대표 보고와 같은 모델(고친 값·지난 보고 포함)로 근거를 그리고, 대표 보고 숫자를 모두 대조한다. */
   let mgmtTurn = 0;
   function drawMgmt() {
@@ -646,7 +648,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
     // 왼쪽 칸: 인쇄 고르기(고른 것만 인쇄·근거 전표 줄까지) + 근거 목차. 위 줄은 「전체 인쇄」만(위 줄이 넘치지 않게).
     const tools = bad ? "" : `<div class="mg-print"><button type="button" class="rv-btn pri" id="mgmt-print-pick"${picked.size ? "" : " disabled"}>고른 <b>${picked.size}</b>개 인쇄</button><label class="rv-chk" title="켜면 전체 인쇄에도 근거 전표 목록을 펼칩니다(고른 것만 인쇄는 늘 펼침)"><input type="checkbox" id="mgmt-ev"> 근거 전표 줄까지 <span class="mg-evn" id="mgmt-ev-n"></span></label></div>`;
-    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${doc.html}</div></div>`;
+    mgEl.innerHTML = `${bar({ ...per, extra: picker, state, printId: bad ? null : "mgmt-print", printLabel: "전체 인쇄" })}${warn}${whoMiss() ? whoMissHtml("mgmt-who-miss") : ""}${past}<div class="mg-wrap"><aside class="mg-side no-print">${tools}${tocHtml(doc.bases, doc.rec, picked)}</aside><div class="report-doc">${linked(doc.html, m, data.model)}</div></div>`;
     const evN = mgEl.querySelectorAll(".mgdoc table.mg-evt tbody tr").length, evEl = mgEl.querySelector("#mgmt-ev-n");
     if (evEl) evEl.textContent = evN ? `(${cnt(evN)}줄, 약 ${cnt(evPages(evN))}쪽 더)` : "(없음)";
     pickUi?.drawn();

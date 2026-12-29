@@ -2,8 +2,8 @@
 // 같은 지급을 45일 안에 다시 파일에 담으면 알린다(두 번 보내지 않게).
 import { updateStored, type Backend } from "../localstore";
 import { tradeKey } from "../calc/keys";
-import { matchesPayout } from "../payouts/keys";
-import type { TransferLine } from "./build";
+import { matchesPayout, payoutGroup, payoutNth, voucherOfSig } from "../payouts/keys";
+import type { TransferLine, TransferPick } from "./build";
 
 import { readLogs, mergeLogs, type LogEntry } from "../../../server/transfer-ledger.mjs";
 export { readLogs, mergeLogs, logCut, type LogEntry } from "../../../server/transfer-ledger.mjs";
@@ -24,17 +24,42 @@ export async function addLog(b: Backend, e: LogEntry): Promise<void> {
 export const logItems = (lines: TransferLine[]) =>
   [...new Map(lines.flatMap((l) => l.picks.map((p) => [p.sig, { sig: p.sig, tradeName: p.tradeName, amount: p.amount }] as const))).values()];
 
-/** 이번 줄의 지급 중 최근 days 안에 만든 파일에 이미 담긴 것 → [거래처, 금액, 예전 만든 때, 예전 파일]. */
-export function repeats(log: LogEntry[], lines: TransferLine[], now: string, days = REPEAT_DAYS) {
-  const from = Date.parse(now) - days * 86_400_000;
-  const recent = log.filter(e => Date.parse(e.madeAt) >= from).reverse();
-  const out: { sig: string; tradeName: string; amount: number; madeAt: string; file: string }[] = [];
+/** 최근 45일 안에 만든 기록, 새것부터. */
+const recentLog = (log: LogEntry[], now: string) => log.filter((e) => Date.parse(e.madeAt) >= Date.parse(now) - REPEAT_DAYS * 86_400_000).reverse();
+
+/** 그 지급일(payDate)의 지급 가운데 그날 파일에 같은 금액으로 들어 있지 않은 수. 다른 지급일의 파일은 나눠 내는 다른 회차일 수 있어 만든 것으로 세지 않는다(만들 때 repeats 가 알린다).
+ *  서로 구분되지 않는 같은 지급은 낼 건수에서 기록에 든 건수를 빼고, 같은 지급을 두 번 만든 기록은 한 번만 센다.
+ *  자금항목이 적히지 않은 기록은 항목만 다른 지급 모두와 맞지만, 기록 한 건은 지급 한 건에만 짝짓는다. */
+export function notMade(log: LogEntry[], picks: readonly TransferPick[], now: string, payDate: string): number {
+  const stored = [...new Set(recentLog(log, now).filter((e) => e.payDate === payDate).flatMap((e) => e.items.map((i) => i.sig)))];
+  const byGroup = new Map<string, { rows: Map<string, TransferPick>; made: Set<number> }>();
+  for (const p of picks) { const g = payoutGroup(p.key); (byGroup.get(g) ?? byGroup.set(g, { rows: new Map(), made: new Set() }).get(g)!).rows.set(p.key, p); }
+  const groups = [...byGroup.values()];
+  const fits = stored.map((sig) => ({ nth: payoutNth(sig), to: groups.filter((g) => [...g.rows.values()].some((p) => matchesPayout(p, sig))) }));
+  // 한 지급만 가리키는 기록부터 짝짓는다. 여럿에 맞는 기록은 이미 짝지은 것과 같은 지급일 수 있으면 더 세지 않는다.
+  for (const { nth, to } of fits.sort((a, b) => a.to.length - b.to.length)) if (!to.some((g) => g.made.has(nth))) to[0]?.made.add(nth);
+  return groups.reduce((n, g) => n + Math.max(0, g.rows.size - g.made.size), 0);
+}
+
+/** was = 지난 파일에 담긴 금액(같은 전표인데 금액이 다를 때만). */
+export interface Repeat { sig: string; tradeName: string; amount: number; madeAt: string; file: string; was?: number }
+/** 이번 줄의 지급 중 최근 45일 안에 만든 파일에 이미 담긴 것. 똑같은 지급이 없으면 같은 전표가 다른 금액으로 담겼는지도 본다(2026-12-29 문제 분석 2-3).
+ *  rows = 지금 자금계획의 지급 모두: 한 전표를 나눠 낸 다른 줄로 담긴 것은 이 줄의 옛 금액으로 보지 않는다. */
+export function repeats(log: LogEntry[], lines: readonly (Partial<TransferLine> & { picks: TransferPick[] })[], now: string, rows: readonly TransferPick[] = lines.flatMap((l) => l.picks)): Repeat[] {
+  const recent = recentLog(log, now);
+  const out: Repeat[] = [];
   const seen = new Set<string>();
   for (const l of lines) for (const p of l.picks) {
     if (seen.has(p.sig)) continue;
     seen.add(p.sig);
+    const base = { sig: p.sig, tradeName: p.tradeName, amount: p.amount };
     const hit = recent.find((e) => e.items.some((i) => matchesPayout(p, i.sig)));
-    if (hit) out.push({ sig: p.sig, tradeName: p.tradeName, amount: p.amount, madeAt: hit.madeAt, file: hit.file });
+    if (hit) { out.push({ ...base, madeAt: hit.madeAt, file: hit.file }); continue; }
+    if (!p.legacy?.startsWith("ref:")) continue;
+    for (const e of recent) {
+      const was = e.items.find((i) => i.amount !== p.amount && voucherOfSig(i.sig) === p.legacy && !rows.some((q) => matchesPayout(q, i.sig)));
+      if (was) { out.push({ ...base, madeAt: e.madeAt, file: e.file, was: was.amount }); break; }
+    }
   }
   return out;
 }

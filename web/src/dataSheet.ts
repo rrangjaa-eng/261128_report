@@ -81,11 +81,11 @@ export function renderData({ summaries, checks, cards, now = Date.now(), notes =
     return pair(r.key, `<td>${caret(esc(name), r.key)}${sub(from)}</td>${td("마지막 받은 때", r.last ? esc(when(r.last)) : "아직 없음")}${td("다음 받을 날", r.due ? "<b>받을 때</b>" : esc(mdKo(r.next)))}${td("쓰는 보고", useText(r))}<td class="wy">${res.html}</td><td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td>`,
       COLS, detail(xs, card ?? 0, got, r.sub ? `${r.sub}. 받는 주기(추천) ${r.everyLabel}.` : `받는 주기(추천) ${r.everyLabel}.`), "", `kid${r.due || res.need ? " nd" : ""}`);
   };
-  const head = (label: string, act = "") => `<tr class="sum"><td>${label}</td><td colspan="${COLS - 2}" class="d"></td><td class="act">${act}</td></tr>`;
+  const head = (label: string, act = "", note = "") => `<tr class="sum"><td>${label}</td><td colspan="${COLS - 2}" class="d">${note}</td><td class="act">${act}</td></tr>`;
   const bundle = (every: Every) => { const b = BUNDLES.find((x) => x.every === every); if (!b) return "";
     const gs = bundleGroups(b.every);
     return `<button type="button" class="btn sm" data-collect-bundle="${b.every}" data-collect-steps="${bundleSteps(b.every).join(",")}" title="${esc(gs.map((g) => nameOf(g.label)[0]).join(", "))}">${b.label}(${gs.length})</button>`; };
-  const body = (Object.keys(WHEN) as Every[]).map((e) => head(WHEN[e], bundle(e)) + plan.filter((r) => r.every === e).map(row).join("")).join("");
+  const body = (Object.keys(WHEN) as Every[]).map((e) => head(WHEN[e], bundle(e), e === "year" ? "매달 묶음에 들지 않습니다. 받을 때가 되면 「받을 때 된 것 받기」나 줄의 「받기」로 받습니다." : "") + plan.filter((r) => r.every === e).map(row).join("")).join("");
   // 자료 하나로 가를 수 없는 점검: 남은 것이 있을 때만 한 줄.
   const many = at.get(null) ?? [], mr = result(many, true);
   const manyRow = many.some((c) => c.status !== "ok") ? head("여러 자료 함께") + pair("many", `<td>${caret("자료를 합쳐 본 점검", "many")}</td><td class="d"></td><td class="d"></td><td class="d"></td><td class="wy">${mr.html}</td><td class="act"></td>`, COLS, detail(many, 0, [], ""), "", `kid${mr.need ? " nd" : ""}`) : "";

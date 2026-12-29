@@ -3,6 +3,8 @@ interface Source { label: string; at?: string; parts: Record<string, Part>; remo
 type Sources = Record<string, Source>;
 export function stamp(p: Part | undefined): string;
 export function newestAt(s: Source | undefined): string;
+export function partYear(key: string): number;
+export function keepsYear(y: number | null, last: number): boolean;
 export function sigText(s: Source | undefined): string;
 export function mergeSource<T extends Source>(sent: T, latest: T): { source: T; kept: number };
 export function mergeUploaded<T extends Source>(sent: T, latest: T): { source: T; kept: number };

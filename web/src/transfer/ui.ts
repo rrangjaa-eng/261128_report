@@ -18,8 +18,8 @@ import { AccountChanged, addAccount, bookOf, editAccount, importBook, removeAcco
 import { makeAccountStore, type AccountStore } from "./accountStore";
 import { BANK_CODES, HEADER, SHEET, MAX_BYTES, acctDigits, acctNumberOk, bankCode, bankNear, holderOk } from "./bank";
 import { payDayFrom } from "../calc/bizday";
-import { buildTransfer, fileRows, payoutsOn, type TransferPick } from "./build";
-import { addLog, logItems, readLog, type LogEntry } from "./history";
+import { buildTransfer, fileRows, maskNumber, payoutsOn, type TransferPick } from "./build";
+import { addLog, logItems, notMade, readLog, repeats, type LogEntry, type Repeat } from "./history";
 import { makeSplitBook } from "./splits";
 import { textSheetXlsx } from "./xlsx";
 import { payoutOff, unmatchedPayouts } from "../payouts/keys";
@@ -51,8 +51,8 @@ function planParts(all: Captures): { parts: Record<string, { rows: RawRow[] }>; 
   return { parts: ps as Record<string, { rows: RawRow[] }>, at: receivedAt(all.wehago_plan_detail) || null };
 }
 
-/** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). pays: 대표 주간 보고의 이번 출금(요청서 내용·승인 전 여부). */
-export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; pays?: () => ReadonlyMap<string, PayInfo> }) {
+/** checks: 본인 확인표·대표 보고와 같은 금요일 출금 체크. onChecks: 여기서 체크를 바꾼 뒤(저장 끝) 다른 화면을 다시 그리게 부른다. accounts: 거래처 계좌 저장소(기본 /api/accounts). latest: 다른 PC가 저장한 지금 값(이체 파일 기록·체크·나누기)을 클라우드에서 받아 이 브라우저에 더한다(못 받으면 false). push: 이 브라우저 값을 클라우드에 바로 올린다(못 올리면 false). readOnly: 읽기 전용 보기인가(기록이 남지 않아 파일을 만들지 않음). onLeft: left() 의 답이 달라질 수 있을 때(계좌를 읽음·기록이 늘어남). pays: 대표 주간 보고의 이번 출금(요청서 내용·승인 전 여부). */
+export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () => string; onLog?: (l: LogEntry[]) => void; checks?: PayoutCheckStore; onChecks?: () => void; accounts?: AccountStore; latest?: () => Promise<boolean>; onLeft?: () => void; push?: () => Promise<boolean>; readOnly?: () => boolean; pays?: () => ReadonlyMap<string, PayInfo> }) {
   const store = d.accounts ?? makeAccountStore();
   let all: Captures = {};
   const s: TransferState = { payDate: payDayFrom(d.today()), picks: [], unreadable: 0, planAt: null, unchecked: new Set(), accounts: null, accError: "",
@@ -104,7 +104,11 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     const off = d.checks.off(s.payDate);
     return new Set(picks.filter(p => payoutOff(off, p.key, p.legacy)).map(p => p.id));
   };
+  let dayPicked = false;   // 지급일을 직접 골랐나: 고르지 않았으면 날이 바뀔 때 다음 출금일로 옮긴다(2026-12-29 문제 분석 2-6)
+  const setDay = (v: string) => { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitBook.on(v); s.open = null; };
   const refresh = () => {
+    const due = payDayFrom(d.today());
+    if (!dayPicked && s.payDate !== due) { setDay(due); s.done = ""; }
     const { parts, at } = planParts(all);
     const r = payoutsOn(parts, s.payDate);
     const trades = new Map(planItemsOf(parts).items.flatMap((p) => (p.tradeCode ? [[p.tradeCode, p.tradeName] as const] : [])));
@@ -117,6 +121,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     s.accError = "";
     try { s.accounts = await store.load(); } catch (e) { s.accError = (e as Error).message; }
     draw();
+    d.onLeft?.();
   };
   /** 입력 칸 아래에 까닭만 보인다(다시 그리지 않아 넣은 값이 지워지지 않게). */
   const formError = (msg: string) => {
@@ -168,7 +173,7 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
         finally { pendingChecks--; }
       }
     }
-    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { s.payDate = v; s.unchecked.clear(); s.skip = new Set(); s.splits = splitBook.on(v); s.open = null; } }
+    else if (t.id === "pay-date") { const v = t.value.replace(/-/g, ""); if (/^\d{8}$/.test(v)) { dayPicked = v !== payDayFrom(d.today()); setDay(v); } }
     else if (t.id === "pay-import") {
       const f = t.files?.[0];
       if (!f || !s.accounts) return;
@@ -286,45 +291,84 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
     el.querySelector<HTMLInputElement>(".pay-form input:not([type=checkbox])")?.focus({ preventScroll: true });
   });
 
-  let making = false, reviewed = "";
+  let reviewed = "";
   async function make() {
-    if (!s.accounts || making || pendingChecks) return;
-    making = true;
-    try { await prepare(s.accounts); }
-    finally { making = false; }
+    if (!s.accounts || s.busy || pendingChecks) return;
+    if (d.readOnly?.()) { s.done = "읽기 전용 보기라 이체 파일을 만들지 않았습니다. 만든 기록이 남지 않아 다른 PC에서 또 보낼 수 있습니다. 수집 확장이 있는 PC에서 만들어 주세요."; draw(); return; }
+    s.busy = true;
+    try { await prepare(); }
+    finally { s.busy = false; draw(); }
   }
 
-  async function prepare(accounts: AccountsFile) {
-    const before = s.picks, previous = s.unchecked, beforeDate = s.payDate;
-    // 다른 탭이 바꾼 나누기와 체크도 항상 저장소에서 다시 확인한다. 나누기가 달라졌으면 파일 대신 확인을 먼저 받는다.
-    const splitText = () => JSON.stringify([...s.splits].sort(([a], [b]) => a.localeCompare(b))), wasOk = splitBook.ok(), was = splitText();
+  // 클라우드에 올라간 것을 확인한 파일과, 못 올린 파일. 알림은 못 올린 것 가운데 아직 확인되지 않은 파일만 적는다.
+  const up = new Set<string>(), failedUp = new Set<string>();
+  const warnUnsent = () => { const was = s.unsent ?? ""; s.unsent = [...failedUp].filter((f) => !up.has(f)).join(", "); if (s.unsent !== was) draw(); };
+  /** 지금 상태로 만들 파일(화면에 보이는 것과 같은 셈). */
+  const plan = () => {
+    const use = s.picks.filter(p => !s.unchecked.has(p.id) && !s.skip?.has(p.key));
+    const lines = buildTransfer(use, bookOf(s.accounts!), s.splits).lines;
+    return { use, lines, hits: repeats(s.log, lines, new Date().toISOString(), s.picks), unchecked: s.unchecked, splits: s.splits, splitsRead: splitBook.ok(),
+      book: new Map(s.accounts!.accounts.map(a => [a.id, JSON.stringify([a.bank, a.number, a.holder])])),
+      picks: JSON.stringify(s.picks.map(p => [p.key, p.amount])) };
+  };
+  type Plan = ReturnType<typeof plan>;
+  const hitText = (h: Repeat) => h.was === undefined ? `이미 만든 파일에 있음 · ${h.tradeName} ${wonT(h.amount)}` : `이미 만든 파일에 다른 금액으로 있음 · ${h.tradeName} ${wonT(h.was)}, 지금 ${wonT(h.amount)}`;
+  /** 화면이 보여 준 것(was)과 지금 다시 받은 값(now)이 다른 점. 나누기·체크가 바뀐 거래처라도 계좌가 바뀐 것은 따로 말한다. */
+  const changesOf = (was: Plan, now: Plan) => {
+    const picked = s.picks.filter(p => was.unchecked.has(p.id) !== now.unchecked.has(p.id));
+    const out = picked.map(p => `${now.unchecked.has(p.id) ? "제외" : "추가"} ${p.tradeName || p.tradeCode} ${wonT(p.amount)}`);
+    const splitOf = (x: Plan, k: string) => JSON.stringify(x.splits.get(k) ?? []);
+    if (!was.splitsRead || [...new Set([...was.splits.keys(), ...now.splits.keys()])].some(k => splitOf(was, k) !== splitOf(now, k))) out.push("나눠 보내기 설정을 다시 불러왔습니다");
+    const seen = new Set(was.hits.map(h => JSON.stringify([h.sig, h.was, h.madeAt, h.file])));
+    out.push(...now.hits.filter(h => !seen.has(JSON.stringify([h.sig, h.was, h.madeAt, h.file]))).map(hitText));
+    const names = new Map(now.use.map(p => [tradeKey(p.tradeCode), p.tradeName || p.tradeCode]));
+    const idsOf = (x: Plan, k: string) => [...new Set(x.lines.filter(l => l.key === k).map(l => l.accountId))].sort().join();
+    for (const [k, name] of names) {
+      const mine = now.lines.filter(l => l.key === k);
+      const text = mine.some(l => l.accountId && was.book.get(l.accountId) !== now.book.get(l.accountId));
+      const had = was.lines.some(l => l.key === k);
+      // 막혀 있던 거래처가 다른 PC의 계좌 지정으로 들어가거나, 들어 있던 거래처가 막혀 빠지는 것도 말한다(그때는 화면에 계좌가 보이지 않았다).
+      const other = (splitOf(was, k) === splitOf(now, k) || had !== mine.length > 0) && was.use.some(p => tradeKey(p.tradeCode) === k) && (had || mine.length > 0) && idsOf(was, k) !== idsOf(now, k);
+      if (text || other) out.push(`${!had ? "이제 파일에 넣음" : mine.length ? "계좌가 바뀜" : "파일에서 빠짐"} · ${name} ${[...new Set(mine.map(l => `${l.bankName} ${maskNumber(l.number)}`))].join(", ") || "계좌나 나눠 보내기를 확인하세요"}`);
+    }
+    return { out, picked: picked.length > 0 };
+  };
+
+  // 화면이 보여 준 것과 저장소·클라우드의 지금 값을 견준다. 다르면 파일 대신 무엇이 바뀌었는지 보이고 확인을 받는다.
+  // 다른 탭은 이 브라우저 저장소로, 다른 PC는 클라우드로 알 수 있다(2026-12-29 문제 분석 2-1·2-2).
+  async function prepare() {
+    const before = plan(), beforeDate = s.payDate, hadReview = !!s.review;
+    // 도중에 멈춰도 그때까지 다시 받은 것이 화면 값이 되므로, 바뀐 것은 멈춘 까닭과 함께 바로 알린다(다음에 누를 때는 이미 아는 것이 된다).
+    const stop = (msg: string) => {
+      const { out, picked } = beforeDate === s.payDate ? changesOf(before, plan()) : { out: [], picked: false };
+      s.review = ""; s.done = [msg, ...out].join(" / "); draw();
+      if (picked) d.onChecks?.();
+    };
+    s.done = "다른 PC에서 만든 기록과 계좌를 확인하고 있습니다.";
+    draw();
+    const verified = await (d.latest?.() ?? Promise.resolve(true)).catch(() => false);
+    // 답이 늦을 수 있는 계좌를 먼저 받고, 이 브라우저의 값(나누기·체크·만든 기록)은 그 뒤에 읽는다: 기다리는 사이 다른 탭이 만든 기록을 놓치지 않게.
+    let accFail = "";
+    try { s.accounts = await store.load(); } catch (e) { accFail = (e as Error).message; }
     await readSplits();
-    const retrySplit = !wasOk || was !== splitText();
     try { await d.checks?.reload(); }
-    catch {
-      s.review = "";
-      s.done = "금요일 출금 체크를 읽지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요.";
-      draw();
-      return;
-    }
-    if (!splitBook.ok() || beforeDate !== s.payDate || before !== s.picks || pendingChecks || accounts !== s.accounts) {
-      s.review = "";
-      s.done = "지급 목록과 나누기 설정을 다시 확인한 뒤 파일을 만들어 주세요.";
-      draw();
-      return;
-    }
-    const latest = excluded(before);
-    const changed = before.filter(p => previous.has(p.id) !== latest.has(p.id));
-    s.unchecked = latest;
-    const lines = buildTransfer(before.filter(p => !latest.has(p.id) && !s.skip?.has(p.key)), bookOf(accounts), s.splits).lines;
-    const unmatched = unmatchedPayouts(d.checks?.off(s.payDate) ?? new Set<string>(), before);
+    catch { return stop("금요일 출금 체크를 읽지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
+    s.unchecked = excluded(s.picks);
+    try { s.log = await readLog(d.backend); }
+    catch { return stop("이체 파일 기록을 읽지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
+    if (accFail) return stop(`거래처 계좌를 다시 받지 못해 파일을 만들지 않았습니다(${accFail}). 다시 시도해 주세요.`);
+    const now = plan(), { lines } = now;
+    if (!splitBook.ok() || beforeDate !== s.payDate || before.picks !== now.picks || pendingChecks) return stop("지급 목록과 나누기 설정을 다시 확인한 뒤 파일을 만들어 주세요.");
+    const { out: details, picked } = changesOf(before, now);
+    const unmatched = unmatchedPayouts(d.checks?.off(s.payDate) ?? new Set<string>(), s.picks);
     const unclear = [...new Set(lines.flatMap(l => l.picks))].filter(p => p.ambiguous || unmatched.has(p.key));
-    // 직전 확인 대상의 거래·분할이 바뀌면 새 대상에 다시 확인받는다.
-    const signature = JSON.stringify([lines.map(l => [l.key, l.amount, l.accountId, l.picks.map(p => p.key)]), [...unmatched]]);
-    if (changed.length || retrySplit || ((unclear.length || s.review) && (!s.review || reviewed !== signature))) {
+    const sent = now.hits.filter(h => h.was === undefined);   // 같은 금액으로 이미 만든 지급은 화면에 표시돼 있었어도 꼭 한 번 확인받는다
+    // 직전 확인 대상의 거래·분할·계좌가 바뀌면 새 대상에 다시 확인받는다.
+    const signature = JSON.stringify([verified, lines.map(l => [l.key, l.amount, l.accountId, l.bank, l.number, l.holder, l.picks.map(p => p.key)]), [...unmatched], sent.map(h => [h.sig, h.madeAt, h.file])]);
+    if (details.length || ((unclear.length || sent.length || !verified || hadReview) && (!hadReview || reviewed !== signature))) {
       reviewed = signature;
-      const details = changed.map(p => `${latest.has(p.id) ? "제외" : "추가"} ${p.tradeName || p.tradeCode} ${wonT(p.amount)}`);
-      if (retrySplit) details.push("나눠 보내기 설정을 다시 불러왔습니다.");
+      for (const t of sent.map(hitText)) if (!details.includes(t)) details.push(t);
+      if (!verified) details.push("다른 PC에서 만든 기록을 받지 못했습니다. 다른 PC에서 만든 파일이 있으면 겹치지 않는지 확인해 주세요");
       const groups = new Map<string, number>();
       for (const p of unclear) {
         const why = unmatched.has(p.key) ? "이전 제외 건과 대조 필요" : "같은 금액이라 구분하기 어려운 지급";
@@ -337,28 +381,45 @@ export function mountTransfer(el: HTMLElement, d: { backend: Backend; today: () 
       s.done = "";
       s.review = `파일 생성을 보류했습니다. ${details.join(" / ")}. 파일 합계 ${total} (${cnt(lines.length)}행). ${lines.length ? "지급 대상을 확인하고 다시 눌러 주세요." : "넣을 지급이 없습니다."}`;
       draw();
-      if (changed.length) d.onChecks?.();
+      if (picked) d.onChecks?.();
       return;
     }
-    if (!lines.length) return;
+    if (!lines.length) return stop("넣을 지급이 없습니다.");
     s.review = "";
-    const now = new Date();
-    const stamp = seoulClock(now).slice(11).replace(/:/g, "");   // 서울 HHMMSS
+    const made = new Date();
+    const stamp = seoulClock(made).slice(11).replace(/:/g, "");   // 서울 HHMMSS
     const file = `shinhan-transfer_${s.payDate}_${stamp}.xlsx`;
-    downloadFile(file, textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart, XLSX_TYPE);
-    const entry = { madeAt: now.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
-    await addLog(d.backend, entry).catch(failed("이체 파일 기록을 저장하지 못했습니다"));
+    const bytes = textSheetXlsx(SHEET, [HEADER, ...fileRows(lines)]) as BlobPart;
+    const entry = { madeAt: made.toISOString(), payDate: s.payDate, file, items: logItems(lines) };
+    // 기록을 먼저 남기고 내려받는다: 기록 없이 파일만 나가면 다시 누를 때 같은 지급이 또 만들어진다.
+    try { await addLog(d.backend, entry); }
+    catch (e) { failed("이체 파일 기록을 저장하지 못했습니다")(e); return stop("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다. 다시 시도해 주세요."); }
+    downloadFile(file, bytes, XLSX_TYPE);
     s.log = await readLog(d.backend).catch((e) => { failed("이체 파일 기록을 다시 읽지 못했습니다(「이미 만든 파일에 있음」 표시가 늦을 수 있음)")(e); return s.log; });
+    d.onLeft?.();
     d.onLog?.([entry]);   // 업무일지 후보(지급 건수·합계만)
     s.done = `${file} 내려받음 — ${cnt(lines.length)}행 ${wonT(lines.reduce((x, l) => x + l.amount, 0))}`;
     draw();
+    // 다른 PC가 바로 알 수 있게 기다리지 않고 올린다. 못 올렸으면 알린다.
+    void d.push?.().catch(() => false).then((ok) => { (ok ? up : failedUp).add(file); warnUnsent(); });
   }
 
-  readLog(d.backend).then((l) => { s.log = l; d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
+  readLog(d.backend).then((l) => { s.log = l; d.onLeft?.(); d.onLog?.(l); }).catch(failed("이체 파일 기록을 읽지 못했습니다"));
   void splitsReady.then(load);
   return {
     /** 모은 자료가 바뀔 때마다 부른다. */
     show(c: Captures) { all = withPlanDirection(c); refresh(); },
+    /** 그 지급일에 낼 지급 가운데 만든 파일에 같은 금액으로 들어 있지 않은 수. 나눈 합계가 어긋나거나 기본 계좌를 안 골라 못 넣은 것도 센다(이 화면에서 고칠 수 있음). 계좌나 거래처코드가 없는 지급은 은행에서 따로 보내는 것일 수 있어 세지 않는다. 계좌를 아직 못 읽었으면 null. */
+    left(payDate: string): number | null {
+      if (!s.accounts || s.accError) return null;
+      const picks = payoutsOn(planParts(all).parts, payDate).picks, off = d.checks?.off(payDate) ?? new Set<string>();
+      const use = d.checks ? picks.filter((p) => !payoutOff(off, p.key, p.legacy)) : payDate === s.payDate ? picks.filter((p) => !s.unchecked.has(p.id)) : picks;
+      const { lines, blocked } = buildTransfer(use, bookOf(s.accounts), payDate === s.payDate ? s.splits : splitBook.on(payDate)), now = new Date().toISOString();
+      const due = [...lines, ...blocked.filter((b) => b.kind === "choose" || b.kind === "split" || b.kind === "bad")];
+      return notMade(s.log, due.flatMap((l) => l.picks), now, payDate);
+    },
+    /** 이 PC의 값이 클라우드에 올라갔을 때 올라간 기록과 함께 부른다: 그 기록이 들어 있으면 「올리지 못했습니다」 알림을 지운다(다른 저장의 늦은 실패도 다시 띄우지 않는다). */
+    pushed(log: readonly LogEntry[]) { for (const e of log) up.add(e.file); warnUnsent(); },
     /** 대표 보고 모델이 바뀌면 부른다: 요청서 내용·승인 전 표시만 새로. */
     redraw() {
       const pays = d.pays?.(), text = (m?: ReadonlyMap<string, PayInfo>) => JSON.stringify([...(m ?? [])]);

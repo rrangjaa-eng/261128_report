@@ -13,7 +13,7 @@ describe("임금 계산표는 해별", () => {
   it("표가 없는 뒤 해는 가장 가까운 앞 해 표를 쓴다(그해 기준표는 「확인 필요」)", () => {
     expect(wageDeduction(30_000_000, 2028)).toBe(wageDeduction(30_000_000, 2026));
     expect(wageCredit(50_000_000, 3_000_000, 2028)).toBe(wageCredit(50_000_000, 3_000_000, 2026));
-    expect(lawFor(2027).year).toBe(2027);
-    expect(baseRule("근로소득공제", 2027).status).toBe("확인 필요");
+    expect(lawFor(2028).year).toBe(2028);
+    expect(baseRule("근로소득공제", 2028).status).toBe("확인 필요");
   });
 });

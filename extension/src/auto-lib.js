@@ -3,6 +3,7 @@ import { parseAmount } from "../../server/amount.mjs";
 import { normDate } from "../../server/ymd.mjs";
 import { listNo } from "../../web/src/calc/listgaps.ts";
 import { journalPartYear, trialPartYear, openingPartGisu, betterJournalPart, openingToKeep } from "../../web/src/calc/yearview.ts";
+import { keepsYear, partYear } from "../../server/source-merge.mjs";
 import { CARD_BOOKED, CARD_NOT_BOOKED, CARD_TRADE, cardStateOf } from "../../web/src/calc/recurring.ts";
 // 목록 줄 번호·합계 줄 빼기는 화면과 한 함수(web/src/calc/listgaps.ts, 중복 계산 묶음 11).
 export { listNo };
@@ -324,10 +325,10 @@ export function excelResult(got) {
   return filled.length ? { error: checkExcelCardRows(filled.at(-1).rows) } : { capture: null };
 }
 // ── 올해 목록만(0.11.4, 2026-12-08: 열린 위하고 탭이 작년 기수여서 2025년 목록이 올해 것 자리에 저장됨) ──
-/** 화면을 올해 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
-export const thisYearScreenUrl = (fromUrl, screen, now = new Date()) => smartaScreenUrl(fromUrl, screen, seoulYear(now)) || smartaScreenUrl(fromUrl, screen);
+/** 카드 화면을 그해(year) 기수·연도로 맞춘 주소. 열린 탭 주소에서 기수·연도를 못 읽으면 열린 탭 그대로(받은 뒤 기간 확인이 거른다). */
+export const cardScreenUrl = (fromUrl, year) => smartaScreenUrl(fromUrl, CARD_SCREEN.code, year) || smartaScreenUrl(fromUrl, CARD_SCREEN.code);
 /** 카드 목록 응답 열쇠(dt_from=YYYYMMDD…)의 조회 연도. 없으면 null. */
-export const cardYearOf = (key) => { const m = String(key ?? "").match(/(?:^|&)dt_from=(\d{4})\d{4}/); return m ? +m[1] : null; };
+export const cardYearOf = (key) => partYear(String(key ?? "")) || null;
 /** 올해 기간으로 조회한 응답만 고른다. other = 걸러 낸 응답의 연도(오류 글에 씀). */
 export function cardCapturesOfYear(got, year) {
   const keep = got.filter((m) => cardYearOf(m.key) === year);
@@ -428,8 +429,10 @@ export function trialFingerprint(rows) {
 
 const MAX_AGE_DAYS = 30;
 /** 보관한 작년 분개장 조각(stored: {at, rows, info})을 그대로 쓸지. tb: 이번에 읽은 작년 시산표 {fp, asOf} 또는 null. */
-export function decidePrevJournal({ stored, tb, prevYear, now }) {
+export function decidePrevJournal({ stored, tb, prevYear, now, asked = false }) {
   if (!stored) return { reuse: false, why: "처음 받음" };
+  // 시산표는 금액 합계만 견줘 적요·거래처·프로젝트만 고친 전표를 모른다 → 그 줄 「받기」를 직접 누르면 늘 새로 받는다.
+  if (asked) return { reuse: false, why: "「받기」를 직접 눌러 새로 받음" };
   if (!tb?.fp) return { reuse: false, why: "작년 시산표를 읽지 못해 다시 받음" };
   if (tb.asOf !== `${prevYear}-12-31`) return { reuse: false, why: `작년 시산표 기준일이 ${tb.asOf}라 다시 받음` };
   if (stored.info?.지문기준일 !== `${prevYear}-12-31`) return { reuse: false, why: "보관한 것이 다른 해 것" };
@@ -491,8 +494,6 @@ const num = (s) => (s ? +s : null);
 const journalYearOf = (k, p) => num(journalPartYear(k, p));
 const trialYearOf = (k, p) => num(trialPartYear(k, p));
 const partGisu = (k, p) => num(openingPartGisu(k, p));
-/** 새해에도 남겨 둘 예전 해인가: 가장 늦은 해(last)의 앞 세 해. 1월에 작년 보고를 내면 그 보고의 재작년이 3년 전이다(사용자 2026-12-27). 해마다 받는 자료 모두 이 규칙 하나. */
-const keepsYear = (y, last) => !!y && y < last && y >= last - 3;
 const gisuOf = (k) => { const m = /(?:^|&)gisu=(\d+)/.exec(k); return m ? +m[1] : null; };
 /** 남겨 둘 옛 조각들: 진단 조각은 빼고 at·rows·info 만(받기 전 자료를 새 자료 옆에 두거나 작년 자리로 옮길 때 한 곳, 중복 계산 묶음 12-다). */
 export const keptParts = (parts) => Object.fromEntries(Object.entries(parts || {}).filter(([k]) => k !== "진단").map(([k, p]) => [k, keepPart(p)]));
@@ -513,10 +514,11 @@ function openingGisu(all) {
 export function yearSave(all, source, parts) {
   const save = { [source]: parts };
   const old = all[source]?.parts || {};
-  const merge = (prevSource, yearOf, newYear, moved) => {
+  const merge = (prevSource, yearOf, newYear, moved, better) => {
     const out = {};
     for (const [k, p] of Object.entries(all[prevSource]?.parts || {})) { const y = yearOf(k, p); if (keepsYear(y, newYear)) out[k] = keepPart(p); }
-    for (const [k, p] of moved) out[k] = keepPart(p);
+    // 1월에 작년 것을 먼저 새로 받았으면 작년 자리에 더 나은 것이 있다. 올해 자리의 12월 옛것으로 덮지 않는다(2026-12-29 검토).
+    for (const [k, p] of moved) if (!out[k] || better({ key: k, part: p }, { key: k, part: out[k] }, String(yearOf(k, p)))) out[k] = keepPart(p);
     return out;
   };
   if (source === "wehago_journal" || source === "wehago_trial_balance") {
@@ -524,7 +526,7 @@ export function yearSave(all, source, parts) {
     const ny = Math.max(0, ...Object.entries(parts).map(([k, p]) => yearOf(k, p) ?? 0));
     const moved = Object.entries(old).filter(([k, p]) => keepsYear(yearOf(k, p), ny));
     if (!ny || !moved.length) return { save, changed: false };
-    save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved);
+    save[`${source}_prev`] = merge(`${source}_prev`, yearOf, ny, moved, source === "wehago_journal" ? betterJournalPart : (a, b) => String(a.part.at ?? "") > String(b.part.at ?? ""));
     // 초기이월을 한 해 넘게 못 받고 있으면 옛 분개장이 정리되기 전에 작년 초기이월을 장부로 만들어 둔다(아래 wehago_opening 과 같은 자리).
     const g = Math.max(0, ...Object.entries(parts).map(([k, p]) => partGisu(k, p) ?? 0)), had = openingGisu(all);
     const keep = source === "wehago_journal" && had && had < g - 1 ? openingToKeep(all, g) : null;
@@ -552,8 +554,19 @@ export function yearSave(all, source, parts) {
     save.wehago_opening_trade = {};   // 작년 값이 새해 초기이월 것으로 읽히지 않게
     return { save, changed: true };
   }
+  // 카드 목록은 한 자리에 여러 해를 둔다(화면이 조각을 모두 함께 읽음): 이번에 받은 해만 새것으로 바꾸고 앞 세 해 것은 남긴다.
+  // 1월 첫 받기가 작년 12월 사용분을 지우면 1월에 낼 카드 대금이 예상에서 빠진다(문제 분석 1-1, 2026-12-29).
+  if (source === CARD_SCREEN.source) {
+    const got = new Set(Object.keys(parts).map(cardYearOf)), kept = Object.entries(keptParts(old));
+    const last = Math.max(0, ...got, ...kept.map(([k]) => cardYearOf(k) ?? 0));
+    for (const [k, p] of kept) { const y = cardYearOf(k); if (!got.has(y) && (y === last || keepsYear(y, last))) save[source] = { ...save[source], [k]: p }; }
+    return { save, changed: false };
+  }
   return { save, changed: false };
 }
+
+/** 작년 장부가 아직 바뀌는 때(1~3월, 법인세 신고 3/31 까지)인가. 이때는 카드 목록을 작년 것도 다시 받는다: 12월 사용의 전표상태가 「미반영」으로 굳지 않게. */
+export const prevYearOpen = (now = new Date()) => seoulParts(now).m <= 3;
 
 // ── 해마다 따로 받기(2026-12-17 연도 넘어갈 때 점검 「마」) ──
 // 1월에는 위하고에 새 기수 화면이 아직 없거나 비어 있을 수 있다. 그때 올해 것을 못 받았다고 작년 확정 자료(결산·급여)까지 버리지 않게

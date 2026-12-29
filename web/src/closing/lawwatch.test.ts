@@ -19,9 +19,9 @@ const TEXTS: Record<string, string> = {
   "법인세법 제25조": "3천600만원, 1천200만원, 100억원 이하 1만분의 30, 500억원 이하 1만분의 20, 1만분의 3",
   "법인세법 시행규칙 제43조": "연간 1,000분의 46",
   "소득세법 제14조": "2천만원",
-  "소득세법 제129조": "사업소득 100분의 3, 기타소득 100분의 20, 배당소득 100분의 14",
+  "소득세법 제129조": "나. 그 밖의 배당소득에 대해서는 100분의 14 3. 원천징수대상 사업소득에 대해서는 100분의 3 다. 그 밖의 기타소득에 대해서는 100분의 20",
   "소득세법 시행령 제87조": "지급받은 금액의 100분의 60",
-  "소득세법 제17조": "100분의 10",
+  "소득세법 제17조": "해당 과세기간의 총수입금액에 그 배당소득의 100분의 10에 해당하는 금액을 더한 금액",
   "소득세법 제55조": "1,400만원 이하 6퍼센트, 5,000만원 15퍼센트, 8,800만원 24퍼센트, 1억5천만원 35퍼센트, 3억원 38퍼센트, 5억원 40퍼센트, 10억원 42퍼센트, 45퍼센트",
   "소득세법 제50조": "1명당 연 150만원",
   "국민건강보험법 시행령 제44조": "1만분의 719",
@@ -165,7 +165,7 @@ describe("화면에서 확인한 값", () => {
     expect(rule("최저한세율", 2026)).toMatchObject({ value: 0.08, status: "세무사 확인" });
     expect(rule("법인세율", 2026).status).toBe("자료확인");
     expect(rule<[number, number][]>("법인세율", 2026).value.at(-1)).toEqual([Infinity, 0.21]);
-    expect(rule("최저한세율", 2027).status).toBe("확인 필요"); // 다른 해에는 번지지 않음
+    expect(rule("최저한세율", 2027)).toMatchObject({ value: 0.07, status: "자료확인" }); // 다른 해에는 번지지 않음
   });
   it("화면: 확인 필요 개수와 못 받은 이유", async () => {
     const { store, rows } = await checkAll(2026, "20261201", undefined, async (ref) => (ref.law === "상법" ? { ok: false, reason: "LAW_OC 없음" } : good(ref)));
@@ -295,3 +295,72 @@ describe("개인지방소득세 비율 조문 대조", () => {
   });
 });
 
+
+// 한 조문에 비율이 여럿이면 어느 항목의 비율인지까지 본다(문제 분석 1-12). 2027년 제129조에는 2%(인적용역)와 3%(의료보건·모집수당)가 함께 있다.
+describe("조문에 비율이 여럿일 때 그 항목의 비율로만 확인한다", () => {
+  const T129 = "2. 배당소득에 대해서는 다음에 규정하는 세율 가. 출자공동사업자의 배당소득에 대해서는 100분의 25 나. 그 밖의 배당소득에 대해서는 100분의 14 3. 원천징수대상 사업소득에 대해서는 100분의 2. 다만, 다음 각 목의 소득에 대해서는 해당 목에서 정하는 세율로 한다. 가. 의료보건 용역: 100분의 3 다. 그 밖의 기타소득에 대해서는 100분의 20";
+  const T17 = "총수입금액에 그 배당소득의 100분의 11에 해당하는 금액을 더한 금액으로 한다. 다른 문장 100분의 10";
+  const get = (effective: string, t129 = T129) => async (ref: ArticleRef) => {
+    const r = await good(ref);
+    return { ...r, effective, ...(ref.law === "소득세법" && ref.jo === 129 ? { text: t129, hash: t129 } : ref.law === "소득세법" && ref.jo === 17 ? { text: T17, hash: T17 } : {}) } as ArticleResult;
+  };
+  const nodeleg = async () => ({ ok: true as const, items: [], none: [], cut: false, hash: "" });
+  it("2027년 값(사업소득 2%·배당가산 11%)은 확인되고, 옛 값이면 안 보임", async () => {
+    const { store } = await checkAll(2027, "20270104", undefined, get("20270101"), undefined, nodeleg);
+    const it129 = store.items["소득세법 제129조"]!;
+    expect(it129.miss).toEqual({});
+    expect(store.items["소득세법 제17조"]!.miss).toEqual({});
+    expect(rule<number>("배당가산율", 2027).value).toBe(0.11);
+    expect(rule<number>("배당가산율", 2026).value).toBe(0.1);
+    const old = await checkAll(2027, "20270104", undefined, get("20270101", T129.replace("100분의 2.", "100분의 3.").replace("용역: 100분의 3", "용역: 100분의 2")), undefined, nodeleg);
+    expect(Object.keys(old.store.items["소득세법 제129조"]!.miss)).toEqual(["사업소득원천세율"]);
+  });
+  it("새해 조문으로 작년 결산을 함께 볼 때, 새해 값이 그 조문에 있으면 작년 값을 「안 보임」이라 하지 않는다", async () => {
+    const { store } = await checkAll([2027, 2026], "20270104", undefined, get("20270101"), undefined, nodeleg);
+    expect(store.byYear!["2026"]!["소득세법 제129조"]!.miss).toEqual({});
+    expect(store.byYear!["2026"]!["소득세법 제17조"]!.miss).toEqual({});
+  });
+});
+
+// 다시 검토 지적(2026-12-29): 배당 세금은 지급하는 해 세법으로 세는데 「세법 기준」은 결산하는 해 값만 보이고 그 해로만 저장했다.
+describe("배당 기준은 지급하는 해 값", () => {
+  const pay = (y: number, p: number) => lawModel(y, undefined, undefined, { payYear: p });
+  it("주주 세금 기준은 지급하는 해, 회사 세금 기준은 결산하는 해로 보인다", () => {
+    setRuleState({}, null);
+    const m = pay(2026, 2027), of = (k: string) => m.rows.filter((r) => r.key === k).map((r) => r.year);
+    expect(of("배당가산율")).toEqual([2027]);
+    expect(of("장기요양보험료비율")).toEqual([2027]);
+    expect(of("근로소득공제")).toEqual([2027]);
+    expect(of("법인세율")).toEqual([2026]);
+    expect(of("개인지방소득세비율")).toEqual([2026, 2027]);   // 원천세(결산하는 해)와 배당(지급하는 해) 두 곳에서 씀
+    expect(m.rows.find((r) => r.key === "배당가산율")!.value).toBe(0.11);
+    expect(pay(2026, 2026).rows.map((r) => r.year)).toEqual(RULE_KEYS.map(() => 2026));
+  });
+  it("확인하면 지급하는 해로 저장돼 배당 계산이 그 값을 쓴다", async () => {
+    const html = renderLaw(pay(2026, 2027));
+    expect(html).toContain('data-rk="배당가산율@2027"');
+    expect(html).toContain("2027년에 지급하는 배당");
+    const db = new Map<string, unknown>();
+    const b = { get: async (k: string) => db.get(k), set: async (k: string, v: unknown) => { db.set(k, v); } } as never;
+    expect(await confirmRules(b, 2026, [["배당가산율@2027", "12%"], ["법인세율", null]], { by: "세무사", src: "곳", who: "사람", effective: "", at: "20270105" })).toEqual({ ok: true, n: 2 });
+    await loadRuleState(b);
+    expect(rule("배당가산율", 2027).value).toBe(0.12);
+    expect(rule("배당가산율", 2026).value).toBe(0.10);
+    expect(rule("법인세율", 2026).status).toBe("세무사 확인");
+    setRuleState({}, null);
+  });
+  it.each([2026, 2027, 2028, 2030])("아직 오지 않은 해의 값은 확인할 수에 넣지 않고 그해에 확인한다고 적는다(오늘 %i년)", async (y) => {
+    const { lawNeedsOf } = await import("./creditlaw");
+    setRuleState({}, null);
+    const m = lawModel(y, undefined, undefined, { payYear: y + 1, thisYear: y }), html = renderLaw(m);
+    expect(m.rows.filter((r) => r.status === "확인 필요" && r.year <= y).length).toBe(m.needs);
+    expect(lawNeedsOf(y, y + 1, null, y)).toBe(m.needs);
+    if (m.rows.some((r) => r.later)) expect(html).toContain(`${y + 1}년에 확인`);
+    expect(lawNeedsOf(y, y + 1, null, y + 1)).toBeGreaterThanOrEqual(m.needs);
+  });
+  it("확인할 수는 화면 줄과 결산이 같은 셈을 쓴다", async () => {
+    const { lawNeedsOf } = await import("./creditlaw");
+    setRuleState({}, null);
+    for (const [y, p] of [[2026, 2027], [2027, 2028], [2029, 2030]] as const) expect(lawNeedsOf(y, p, null, p)).toBe(pay(y, p).needs);
+  });
+});

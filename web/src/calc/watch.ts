@@ -523,11 +523,11 @@ export function buildWatch(i: WatchInput): Watch {
       cols: [col("달", null), col("이자비용", "원"), col("이자수익", "원"), col("순이자", "원"), col("작년 같은 달 순이자", "원"), ...y2(col("재작년 같은 달 순이자", "원")), col("달 말 통장 잔액", "원"), col("최소 보유현금 넘는 잔액", "원")],
       rows: months.map((m) => { const mm = String(m).padStart(2, "0"), c = cashM.find((x) => x.month === m);
         return { key: String(m), cells: [`${m}월`, intNow.exp.get(mm) ?? 0, intNow.inc.get(mm) ?? 0, netInt(intNow, mm), intPrev ? netInt(intPrev, mm) : null, ...y2(intPrev2 && netInt(intPrev2, mm)),
-          c ? c.end : null, c && i.minCash !== null ? Math.max(0, c.end - i.minCash) : null], flag: null }; }),
+          c ? c.end : null, c && c.end !== null && i.minCash !== null ? Math.max(0, c.end - i.minCash) : null], flag: null }; }),
       extra: [{ title: "차입금(차입처별)", cols: [col("차입처", null), col("장부 잔액", "원"), col("올해 이자", "원"), col("만기", null)],
         rows: (i.loans ?? []).map((l) => ({ key: l.key ?? l.name, cells: [l.name, l.balance, l.interest ?? null, l.due ? toIso(l.due) : null], flag: null })) }],
       how: howRows(period, ["이자", "이자비용(931)·이자수익(901) 장부 손익. 전표 날짜 달, 결산·세금 손익과 같은 합"], ["순이자", "이자비용 − 이자수익"],
-        ["달 말 통장 잔액", cf ? "결산·세금 현금흐름표. 정기예금·적금은 들어가지 않음" : "비움. 그 해의 결산·세금 현금흐름표가 없음"],
+        ["달 말 통장 잔액", cf ? "결산·세금 현금흐름표. 정기예금·적금은 들어가지 않음. 초기이월 자료가 없으면 비움" : "비움. 그 해의 결산·세금 현금흐름표가 없음"],
         ["최소 보유현금 넘는 잔액", i.minCash !== null ? "달 말 잔액 − 설정의 최소 보유현금(0 아래는 0)" : "비움. 최소 보유현금을 정하지 않음"],
         ["차입금 표", "대표 보고 차입금과 같은 값(장부 잔액, 올해 1월 1일 ~ 기준일 이자). 고른 달과 상관없음"], ["이자 합이 다른 까닭", "차입금 표는 잔액 남은 차입만 있고, 거래처코드 없는 이자가 빠짐"],
         ["쓰임", "남는 현금으로 이자가 높은 차입을 먼저 갚을지 봄"], ["주의", "갚을 금액·순서 기준을 정하지 않아 표시하지 않음"], ...prevHow(!!intPrev)),

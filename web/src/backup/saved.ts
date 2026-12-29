@@ -14,6 +14,7 @@ import { SETTINGS_KEYS, type SettingKey } from "./settings";
 import { SAVED_AT_KEY, TRACKED_KEYS, changedPaths, readSavedAt, type SavedAt } from "./savedAt";
 import { isObj } from "../../../server/worklog.mjs";
 import { cnt } from "../calc/money";
+import { inTime, whyFailed } from "../inTime";
 import { mergeCells, mergeSetting } from "../../../server/value-sync.mjs";
 export { pickSide } from "../../../server/value-sync.mjs";
 
@@ -95,12 +96,12 @@ export async function localExtras(b: Backend): Promise<{ savedAt: SavedAt; trans
 export type SavedState = { kind: "ok"; v: SavedValues } | { kind: "none" } | { kind: "failed"; error: string };
 export async function fetchSavedState(name = "", fetchFn: typeof fetch = fetch): Promise<SavedState> {
   try {
-    const r = await fetchFn(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
+    const r = await inTime(fetchFn)(`/api/saved-values${name ? `?name=${encodeURIComponent(name)}` : ""}`, { headers: { accept: "application/json" } });
     if (r.status === 404) return { kind: "none" };
     if (!r.ok) return { kind: "failed", error: `읽기 실패(${r.status})` };
     const j = await r.json();
     return { kind: "ok", v: { madeAt: typeof j.madeAt === "string" ? j.madeAt : null, checkFixes: isObj(j.checkFixes) ? j.checkFixes : {}, settings: isObj(j.settings) ? j.settings : {}, reportEdits: isObj(j.reportEdits) ? j.reportEdits : {}, savedAt: readSavedAt(j.savedAt), transferLog: readLogs(j.transferLog) } };
-  } catch (e) { return { kind: "failed", error: String((e as Error)?.message ?? e) }; }
+  } catch (e) { return { kind: "failed", error: whyFailed(e) }; }
 }
 /** 받았으면 값, 아니면 null(옛 시점 되살리기용). */
 export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Promise<SavedValues | null> {
@@ -108,9 +109,10 @@ export async function fetchSaved(name = "", fetchFn: typeof fetch = fetch): Prom
   return s.kind === "ok" ? s.v : null;
 }
 
-/** 클라우드 최신본을 이 브라우저에 더한 뒤에만 다시 올린다. 시작 때 못 받았으면 올리기 전에 다시 받아 본다.
+/** again(): 사이트를 연 뒤 다른 PC가 저장한 것까지 지금 값을 다시 받아 더한다(이체 파일 만들기 직전, 2026-12-29). 못 받으면 false.
+ *  클라우드 최신본을 이 브라우저에 더한 뒤에만 다시 올린다. 시작 때 못 받았으면 올리기 전에 다시 받아 본다.
  *  ready() 가 false 면 올리지 않는다(빈 설정이 최신본이 되지 않게). */
-export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedValues) => Promise<unknown>): { ready(): Promise<boolean> } {
+export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedValues) => Promise<unknown>): { ready(): Promise<boolean>; again(): Promise<boolean> } {
   let done = false;
   let running: Promise<boolean> | null = null;   // 동시에 물으면 같은 받기를 함께 기다린다(두 번 받아 두 번 더하지 않게)
   const once = async () => {
@@ -120,11 +122,12 @@ export function makeCloudBase(get: () => Promise<SavedState>, apply: (v: SavedVa
     done = true;
     return true;
   };
+  const start = () => (running ??= once().finally(() => { running = null; }));
   return {
-    ready() {
-      if (done) return Promise.resolve(true);
-      running ??= once().finally(() => { running = null; });
-      return running;
+    ready: () => (done ? Promise.resolve(true) : start()),
+    async again() {
+      await running;   // 먼저 시작한 받기는 지금보다 옛 값일 수 있다
+      return start();
     },
   };
 }

@@ -5,7 +5,7 @@ import { lawFor } from "./dividend";
 // 손숫자: 실제 회사·주주 금액 아님
 const sh = (wage: number | null, share = 1, name = "갑") => ({ name, share, minor: false, wage, otherFinancial: 0, otherIncome: 0 });
 const run = (shareholders: ReturnType<typeof sh>[], corpBase: number, dividend: number) =>
-  payoutCompare({ year: 2026, shareholders, corpBase, dividend, distributable: 500_000_000 });
+  payoutCompare({ year: 2026, payYear: 2026, shareholders, corpBase, dividend, distributable: 500_000_000 });
 
 describe("근로소득세액공제", () => {
   it("산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도", () => {
@@ -66,17 +66,17 @@ describe("배당과 급여(상여) 견주기", () => {
     expect(r.todo.join(" ")).toContain("회사 급여");
   });
   it("배당할 돈이 없으면 보류", () => {
-    const r = payoutCompare({ year: 2026, shareholders: [sh(50_000_000)], corpBase: 0, dividend: 0, distributable: 0 });
+    const r = payoutCompare({ year: 2026, payYear: 2026, shareholders: [sh(50_000_000)], corpBase: 0, dividend: 0, distributable: 0 });
     expect(r.verdict).toBe("보류");
   });
   it("직장가입자의 배당이 2천만 원을 넘으면 넘는 몫에 건강보험료", () => {
     const r = run([sh(50_000_000)], 300_000_000, 30_000_000);
     expect(r.scenarios[0]!.personIns).toBe(Math.round(10_000_000 * 0.0719 * 1.1314));
   });
-  it("살펴보지 않은 해(2027)는 세율·공제 표마다 확인 필요를 밝힌다", () => {
-    const a = payoutCompare({ year: 2027, shareholders: [sh(50_000_000)], corpBase: 300_000_000, dividend: 20_000_000, distributable: 500_000_000 }).assumptions.join(" ");
+  it("살펴보지 않은 해(2028)는 세율·공제 표마다 확인 필요를 밝힌다", () => {
+    const a = payoutCompare({ year: 2028, payYear: 2028, shareholders: [sh(50_000_000)], corpBase: 300_000_000, dividend: 20_000_000, distributable: 500_000_000 }).assumptions.join(" ");
     for (const k of ["법인세율", "소득세율", "근로소득공제", "근로소득세액공제", "건강보험료율"]) expect(a).toContain(`${k}: `);
-    expect(a).toContain("2027년 개정 확인 필요");
+    expect(a).toContain("2028년 개정 확인 필요");
   });
   it("가정과 세무사 확인을 밝힌다", () => {
     const a = run([sh(50_000_000)], 300_000_000, 20_000_000).assumptions.join(" ");
@@ -92,4 +92,9 @@ describe("주주 세금 끝수", () => {
       expect(t % 10).toBe(0);
     }
   });
+});
+it("법인세는 결산하는 해, 주주 세금은 지급하는 해의 세법으로 센다", () => {
+  const at = (payYear: number) => payoutCompare({ year: 2026, payYear, shareholders: [sh(100_000_000)], corpBase: 300_000_000, dividend: 200_000_000, distributable: 500_000_000 }).scenarios.find((s) => s.key === "div")!;
+  expect(at(2027).corpTax).toBe(at(2026).corpTax);
+  expect(at(2027).personTax).not.toBe(at(2026).personTax);
 });

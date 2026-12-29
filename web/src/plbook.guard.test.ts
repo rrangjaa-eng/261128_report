@@ -44,7 +44,7 @@ const ALLOW: Record<string, { n: number; why: string }> = {
   "calc/statement.ts": { n: 5, why: "통장 잔액을 거슬러 세는 날짜별 증감, 원가 대체 전표의 재고자산(진행중행사)이 들어온 만큼 나갔는지와 모두 매출원가로 갔는지, 위하고 시산표 계정 잔액(손익 계정 포함)을 기준일로 옮기는 셈: 모든 계정을 한 방식으로 굴림(시산표 기준 재무제표)" },
   "closing/corptax.ts": { n: 1, why: "가지급금(자산) 줄" },
   "closing/cashstmt.ts": { n: 6, why: "현금흐름표: 현금 잔액과 상대 계정(손익 계정 포함, 전표별 현금 짝)" },
-  "closing/statements.ts": { n: 1, why: "법인세 결산분개 전 선납세금(계정 잔액은 calc/ledger.ts accountBalances)" },
+  "closing/statements.ts": { n: 2, why: "선납세금(자산): 앞 해에서 넘어온 잔액, 올해 낸 것, 낸 것의 취소와 그 상대 계정(결산 정리인지 가림. 계정 잔액은 calc/ledger.ts accountBalances)" },
   "closing/prioryear.ts": { n: 1, why: "작년 말 잔액" },
   "closing/schedule.ts": { n: 1, why: "선납세금(자산) 전표 합: 중간예납·미리 뗀 세금" },
   "closing/surplusbook.ts": { n: 1, why: "잉여금(자본) 증감" },

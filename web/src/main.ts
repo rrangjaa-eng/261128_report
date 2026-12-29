@@ -13,7 +13,7 @@ import { openPrintPick } from "./printpick";
 import { renderRun, homeFigures, statusHtml, STATUS, stopNote, type RunStatus, type Status } from "./view";
 import { inputsFromCaptures } from "./calc/fromCaptures";
 import { makeStore, indexedDbBackend, mergeCaptures, readNoted, guardedStore, withParts, UPLOADS, type Captures } from "./localstore";
-import { yearView } from "./calc/yearview";
+import { journalRowsByYear, yearView } from "./calc/yearview";
 import { mountDrop, mountUploadPage, uploadFiles, type UploadPage } from "./upload/ui";
 import { mountDocsPage } from "./docs/ui";
 import { taxForReport } from "./closing/schedule";
@@ -150,7 +150,7 @@ const today = mountTodo(document.getElementById("today-list")!, {
 function drawToday() {
   // 무엇을 확인할지는 homeJudge.ts 한 곳에서 판단하고, 여기서는 값을 모아 넘기고 결과를 그리기만 한다.
   const t = toIso(todaySeoul()), wt = worklog.todos();
-  const { items, notes } = judgeHome({ today: t, model: own.state().data?.model, targets: own.state().targets, madeTransfer: (d) => worklog.madeTransfer(d),
+  const { items, notes } = judgeHome({ today: t, model: own.state().data?.model, targets: own.state().targets, madeTransfer: (d) => worklog.madeTransfer(d), transferLeft: (d) => transfer.left(d.replace(/-/g, "")),
     closing: closingModel ? { lawNeeds: closingModel.lawNeeds ?? 0, planConfirmed: !!closingModel.planConfirmed, planYear: closingModel.plan.year } : null,
     taxes: closing.taxes()?.soon.rows ?? null, todos: wt.open, lateNexts: worklog.lateNexts() });
   const td = document.getElementById("today-date");
@@ -239,7 +239,7 @@ document.getElementById("report-list")!.addEventListener("click", (e) => { const
 const reportPage = mountReport(document.getElementById("report")!, backend, () => todaySeoul(), own, reportsChanged, document.getElementById("mgmt")!, (ev) => { logEvents([ev]); if (ev.type === "대표 보고 인쇄") reportsChanged(); }, { side: reportSide, logToday: () => worklog.todayCount(),
   who: { get: () => worklog.who(), settle: () => worklog.settleWho(), edit: () => { void worklog.editWho(toast); } },   // 작성·수신 이름은 업무 보고와 한 값
   sources: () => ({ filings: closing.taxes()?.calendar ?? null, entries: (worklog.current()?.entries ?? []).map((e) => ({ id: e.id, date: e.date, text: e.text, ...(e.deleted ? { deleted: true } : {}) })) }) });
-const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, onChecks: () => { void recalc("payouts", ["지급"]); },
+const transfer = mountTransfer(document.getElementById("transfer")!, { backend, today: () => todaySeoul(), checks: payChecks, accounts: accStore, latest: () => cloudBase.again(), push: () => { clearTimeout(cloudTimer); return saveCloudNow(); }, readOnly: () => backend.isView(), onLeft: () => drawToday(), onChecks: () => { void recalc("payouts", ["지급"]); },
   pays: () => { const n = reportPage.nowModel("week"); return n ? payInfo(n.m, n.st) : new Map(); },
   onLog: (l) => logEvents(l.map((x) => transferEvent({ madeAt: x.madeAt, payDate: x.payDate, file: x.file, items: x.items.map((i) => ({ sig: i.sig, amount: i.amount })) }))) });
 // 비용표(#cost): 계정과목별 비용(분개장 그대로)과 첨부 양식 엑셀. 보고 달과 확인할 것은 월별 손익과 같은 보고 모델에서.
@@ -382,17 +382,19 @@ const cloudBase = makeCloudBase(() => fetchSavedState(), async (v) => {
   if (r && mergedAny(r)) await recalc("data");   // 시작 뒤 늦게 받아 더했으면 모든 화면을 다시(시작 때는 자료가 아직 없어 그냥 지나감)
 });
 /** 확장 자료·올린 자료·직접 정한 값을 본인 클라우드에 올린다. 어느 하나라도 못 읽었으면 올리지 않는다(빈 값이 최신본을 덮지 않게). */
-async function saveCloudNow() {
+async function saveCloudNow(): Promise<boolean> {
   const extension = backupExt, seq = renderSeq, now = new Date();
-  if (!extension || backend.isView()) return;
+  if (!extension || backend.isView()) return false;
   try {
-    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return; }
+    if (!(await cloudBase.ready())) { showCloud({ ok: false, error: "클라우드에 올려 둔 값을 받지 못해 올리지 않았습니다. 새로고침해 보세요" }, now); return false; }
     const data = await readBackupSnapshot(backend);
-    if (seq !== renderSeq || backend.isView()) return;
+    if (seq !== renderSeq || backend.isView()) return false;
     const r = await saveToCloud({ extension, ...data, now });
     if (r?.ok && r.saved) planLogs.renew();   // 서버는 저장할 때 자금계획 줄 기록을 채운다
     if (seq === renderSeq) showCloud(r, now);
-  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); }
+    if (r?.ok) transfer.pushed(data.transferLog);
+    return !!r?.ok;
+  } catch (e) { if (seq === renderSeq) showCloud({ ok: false, error: `이 브라우저 값을 읽지 못해 올리지 않았습니다: ${String((e as Error)?.message ?? e)}` }, now); return false; }
 }
 
 /** 읽기 전용 보기로 받은 자료(확장이 없는 기기). 있으면 확장·이 기기 자료 대신 이것으로 그린다. */
@@ -655,9 +657,9 @@ async function watchRun(idleSkip = false) {
       if (sawRunning && failsBefore) showNewProblems(failsBefore);
       // 수집 전후 달라진 것: 「자료 수집」을 누르기 직전 자료와 방금 받은 자료를 견준다(마지막 한 번 것을 이 브라우저에 둔다).
       if (sawRunning && beforeCollect && lastAll) {
-        const last = { at: new Date().toISOString(), diff: collectDiff(bookJournal(beforeCollect), bookJournal(lastAll)) };
+        const last = { at: new Date().toISOString(), diff: collectDiff(beforeCollect, lastAll) };
         // 고친·지운 전표 → 일일 업무 보고 아래 전표 내역(사용자 2026-12-09). 분개장을 받은 때만 견준다.
-        const jr = (c: Captures) => Object.values(bookJournal(c).wehago_journal?.parts ?? {}).flatMap((p) => p.rows as RawRow[]);
+        const jr = (c: Captures) => [...journalRowsByYear(c).values()].flat();   // 해별 장부 모두(1월에 올해 자리가 새해 것으로 바뀌어도 작년 전표를 고친 것을 본다)
         const le = ledgerEditsOf(jr(beforeCollect), jr(lastAll), last.at);
         if (le) worklog.update((wl) => addLedgerEdit(wl, le)).catch(failed("업무일지에 기록하지 못했습니다"));
         beforeCollect = null;

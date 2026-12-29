@@ -1,6 +1,7 @@
 // 모은 자료를 "어떤 칸이 있고 얼마나 채워졌나"로만 요약한다. 금액 같은 값은 결과에 담지 않는다.
 
 import { parseAmount } from "./calc/money";
+import { partYear } from "../../server/source-merge.mjs";
 
 export type Kind = "날짜" | "숫자" | "글자" | "빈칸";
 /** info: 확장 0.4.0이 화면 조각에 붙이는 설명(기준일·받은시각·받은줄수·전체건수 등). */
@@ -16,6 +17,13 @@ export const dataParts = <P>(src: { parts?: Record<string, P> } | null | undefin
 /** 받은 때 = 가장 늦게 받은 자료 조각의 시각. 없으면 "". 「진단」 조각은 받은 것이 아니므로 넣지 않는다(중복 계산 조사 묶음 2, 2026-12-17). */
 export const receivedAt = <P extends { at?: string }>(src: { parts?: Record<string, P> } | null | undefined): string =>
   dataParts(src).map(([, p]) => String(p.at ?? "")).filter(Boolean).sort().at(-1) ?? "";
+/** 카드 목록의 받은 때. 한 자리에 여러 해를 두고 1~3월에는 작년 것도 다시 받으므로, 가장 늦은 해의 조각만 본다.
+ *  해가 바뀌었는데 작년 것만 받았으면(올해 것을 못 받음) 그해 마지막 날까지만 받은 것이다. */
+const cardReceivedAt = (c: Capture): string => {
+  const ps = dataParts(c.parts ? c : null).map(([k, p]) => ({ y: String(partYear(k) || ""), p })), last = ps.map((x) => x.y).sort().at(-1) ?? "";
+  const at = receivedAt({ parts: Object.fromEntries(ps.filter((x) => x.y === last).map((x, i) => [String(i), x.p])) }), end = `${last}-12-31T14:59:59Z`;
+  return last && at > end ? end : at;
+};
 export interface Column { name: string; filled: number; kind: Kind }
 export interface Summary {
   source: string; label: string; rows: number; parts: number; updatedAt: string;
@@ -59,7 +67,7 @@ export function profile(captures: Record<string, Capture>): Summary[] {
       const ds = rows.map((r) => isoDate(r[dateCol.name])).filter((d): d is string => !!d).sort();
       return ds.length ? { column: dateCol.name, from: ds[0]!, to: ds[ds.length - 1]! } : null;
     });
-    const updatedAt = receivedAt(c);
+    const updatedAt = source === "wehago_card" ? cardReceivedAt(c) : receivedAt(c);
     return { source, label: c.label, rows: rows.length, parts: parts.length, updatedAt, get dateRange() { return range(); }, get columns() { return cols(); } };
   });
 }

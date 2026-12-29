@@ -8,7 +8,7 @@ import { plRows } from "../calc/profit";
 import { toIso, addDays, addMonths } from "../calc/util";
 import type { SoonCash } from "./cashread";
 import { cnt, pctT, signedPct, wonT } from "../calc/money";
-import { DIV_STEP, dividendLineRate } from "./dividend";
+import { DIV_STEP, dividendLineRate, dividendPay } from "./dividend";
 import { agmDay, rule } from "./rules";
 
 export type Verdict = "배당" | "이월" | "보류";
@@ -91,7 +91,7 @@ export interface AdviceInput {
   loans: SoonCash["debts"];
   answers: DivAnswers;
   /** 현금흐름 유형과 재무 건전성 점검. */
-  health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; basis: string } | null;
+  health: { name: string; level: "ok" | "warn" | "info"; healthLevel: "ok" | "warn" | "info"; /** 재무 건전성 점검에서 주의가 나온 항목 */ warns?: string[]; basis: string } | null;
   /** 주주별 세율이 배당 세율 선(dividendLineRate)을 넘지 않는 가장 큰 배당(주주를 안 넣었으면 null). */
   taxBest: number | null;
   signals: Signal[];
@@ -100,20 +100,22 @@ export interface Advice { verdict: Verdict; amount: number; head: string; timing
 
 export function adviseDividend(i: AdviceInput): Advice {
   const a = i.answers, y = i.year;
-  const meet = ymd(a.meet) ?? agmDay(y), pay = ymd(a.pay) ?? `${y + 1}0430`;
+  const meet = ymd(a.meet) ?? agmDay(y), pay = dividendPay(y, a.pay), payYear = Number(pay.slice(0, 4));
   const timing = `${y + 1}년 정기 주주총회(${iso(meet)}, ${y}년 이익 처분) · 배당 지급 ${iso(pay)}${i.stateOfIncome === "예상" ? " — 결산 전이라 미리 보기" : ""}`;
   const base = { timing, signals: i.signals, amount: 0 };
   const missing = missingAnswers(a);
+  // 적은 지급일을 쓰지 않은 까닭은 보류로 끝나도 적는다.
+  const reasons: string[] = ymd(a.pay) && ymd(a.pay) !== pay ? [`적은 배당 지급 예정일 ${iso(ymd(a.pay)!)}은 결산하는 ${y}년보다 앞이라 쓰지 않고 ${iso(pay)}로 보았습니다.`] : [];
   if (missing.length) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 「정한 값」에서 답하면 판단합니다.`] };
+    reasons: [`판단에 꼭 필요한 값 ${cnt(missing.length)}개가 비어 있습니다: ${missing.join(", ")}. 「정한 값」에서 답하면 판단합니다.`, ...reasons] };
   if (i.unappropriated === null || i.limit === null) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다."] };
+    reasons: ["미처분이익잉여금(전기이월)을 알 수 없어 배당 한도를 확인할 수 없습니다. 초기이월이나 작년 분개장을 모으면 판단합니다.", ...reasons] };
 
   const n = i.now;
   if (!n) return { ...base, verdict: "보류", head: "판단 보류", missing, facts: [], cashForDividend: null,
-    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다."] };
+    reasons: ["오늘 예금 잔액과 곧 나갈 금액을 아직 알 수 없습니다. 자금 화면의 6개월 자금 전망이 계산되면 판단합니다.", ...reasons] };
 
-  const reasons: string[] = [], facts: Fact[] = [];
+  const facts: Fact[] = [];
   const keep = a.retire === "있음" ? a.retireAmt ?? 0 : 0;
   const limit = Math.max(i.limit - keep, 0);
   facts.push({ label: "미처분이익잉여금", amount: i.unappropriated, note: i.stateOfIncome === "예상" ? "당기순이익은 연말 추정" : "결산 전표 기준" });
@@ -147,7 +149,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const cash = n.balance - minus.reduce((t, m) => t + m.amount, 0);
   facts.push({ label: "= 배당에 쓸 수 있는 현금", amount: cash });
   if (i.health) facts.push({ label: `현금흐름 유형(${i.health.basis})`, amount: null, note: i.health.name });
-  const line = pctT(dividendLineRate(y));
+  const line = pctT(dividendLineRate(payYear));
   if (i.taxBest === null) reasons.push(`주주·지분율을 반영하지 않아 세율 ${line} 기준 권장액은 계산하지 않았습니다(한도와 현금만 봄).`);
   else facts.push({ label: `주주별 세율 ${line} 이하인 최대 배당`, amount: i.taxBest });
 
@@ -156,7 +158,7 @@ export function adviseDividend(i: AdviceInput): Advice {
   const bad = !!i.health && (i.health.level === "warn" || i.health.healthLevel === "warn");
   const warnSig = i.signals.filter((s) => s.level === "warn").map((s) => s.name);
   let verdict: Verdict;
-  if (bad) { verdict = "이월"; reasons.unshift(`현금흐름 유형이 「${i.health!.name}」입니다. 영업활동에서 들어오는 현금이 부족해 차입금·보유 현금으로 운영 중이므로, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.`); }
+  if (bad) { verdict = "이월"; reasons.unshift(i.health!.level !== "warn" ? `재무 건전성 점검의 ${(i.health!.warns ?? []).join("·") || "항목"}에서 주의 신호가 있어, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.` : `현금흐름 유형이 「${i.health!.name}」입니다. 영업활동에서 들어오는 현금이 부족해 차입금·보유 현금으로 운영 중이므로, 이익을 사외로 유출하기보다 회사에 유보하는 편이 안전합니다.`); }
   else if (warnSig.length) { verdict = "이월"; reasons.unshift(`${warnSig.join("·")}에서 주의 신호가 있어 이번에는 회사에 유보하는 편이 안전합니다.`); }
   else if (cash < MIN) { verdict = "이월"; reasons.unshift("곧 나갈 금액과 배당 지급일까지 낼 법인세·큰 지출 등을 차감하면 배당에 쓸 현금이 남지 않습니다."); }
   else if (amount >= MIN) {
@@ -164,7 +166,7 @@ export function adviseDividend(i: AdviceInput): Advice {
     const by = i.taxBest !== null && amount === i.taxBest ? `주주별 세율이 ${line}로 끝나는 선` : amount === Math.floor(cash / MIN) * MIN ? "배당에 쓸 수 있는 현금" : "배당 한도";
     reasons.unshift(`한도·현금·현금흐름 유형 모두 양호합니다. 금액은 ${by}에 맞췄습니다.`);
   } else { verdict = "이월"; reasons.unshift("배당할 수 있는 금액이 1,000,000원보다 작습니다."); }
-  if (verdict === "이월" && !bad && i.taxBest && cash >= i.taxBest) reasons.push(`참고: 주주별 금융소득 ${wonT(rule<number>("금융소득기준", y).value)} 기준은 해마다 새로 적용되어, 배당하지 않은 해의 ${line} 한도는 다음 해로 이월되지 않습니다.`);
+  if (verdict === "이월" && !bad && i.taxBest && cash >= i.taxBest) reasons.push(`참고: 주주별 금융소득 ${wonT(rule<number>("금융소득기준", payYear).value)} 기준은 해마다 새로 적용되어, 배당하지 않은 해의 ${line} 한도는 다음 해로 이월되지 않습니다.`);
   if (a.gift === "있음") reasons.push("자녀에게 주식을 증여할 계획이 있으면, 잉여금이 쌓일수록 주식 가치가 올라 증여세가 커질 수 있습니다. 해마다 한도 안에서 배당하는 쪽이 유리할 수 있습니다.");
   if (a.wage === "올림" || a.wage === "내림") reasons.push(`대표 급여를 ${a.wage === "올림" ? "올릴" : "내릴"} 계획이면 근로소득이 바뀌어 배당 세금도 달라집니다. 바뀐 급여가 장부에 반영된 뒤 다시 확인하세요.`);
   const infoSig = i.signals.filter((s) => s.level === "info").map((s) => s.name);

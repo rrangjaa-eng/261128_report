@@ -190,6 +190,13 @@ describe("감면·공제 판정 — 고정 목록이 아니라 회사 조건으�
     // 수도권 안의 지식기반 아닌 중기업은 감면율 0 → 해당 없음
     expect(find(runY(Y, yearBase(Y, 5_000_000_000), { ...mid, region: "수도권 안(과밀억제권역 밖)" }), "sme-special").verdict).toBe("해당 없음");
   });
+  it("수도권 중기업 지식기반산업 10%는 2026년까지. 2027년부터는 출판업 등만 15%라 정보통신업은 세부 업종 확인 필요(조특법 7조, 법률 제22152호)", () => {
+    const it = { ...mid, industry: "정보통신업(소프트웨어 등)", region: "수도권 안(과밀억제권역 밖)" };
+    expect(find(runY(2026, yearBase(2026, 8_000_000_000), it), "sme-special").amount).toBe(5_000_000);
+    const s = find(runY(2027, yearBase(2027, 8_000_000_000), it), "sme-special");
+    expect(s.verdict).toBe("확인 필요");
+    expect(s.amount).toBeNull();
+  });
   it.each([2027, 2029])("%i년 H08: 중소기업이 아니면(계열) 창업·벤처 감면도 해당 없음", (Y) => {
     const r = runY(Y, yearBase(Y, 1_000_000_000), { ...startupOk, founded: `${Y - 1}-03-02`, independent: "예", venture: "예" });
     expect(find(r, "startup").verdict).toBe("해당 없음");

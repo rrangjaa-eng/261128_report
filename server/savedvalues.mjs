@@ -4,7 +4,7 @@
 // 본인은 기록(history/)에서 고른 시점의 값을 되살릴 수 있다. 받은 자료(extension·uploads)는 돌려주지 않는다.
 // 백업 하나(20MB)를 읽는 동안 다른 요청이 기다리지 않게: 압축 풀기는 따로(비동기), 읽은 뒤 차례를 양보한다(2026-12-04 느림 고침).
 const yieldTurn = () => new Promise((ok) => setImmediate(ok));
-import { HISTORY_NAME as NAME, LATEST, unzipJson } from "./cloudsave.mjs";
+import { HISTORY_NAME as NAME, LATEST, summaryOf, unzipJson } from "./cloudsave.mjs";
 import { mediaUrl, isObj, listNames } from "./worklog.mjs";
 
 // 기록 이름 규칙(시각 이름, 그날 「정한 값」 -edits)은 cloudsave.mjs 한 곳.
@@ -22,13 +22,14 @@ export function valuesOf(b) {
   };
 }
 
-/** 저장할 때 적어 둔 항목별 크기(cloudsave.mjs editSizes) → 담긴 항목. 빈 묶음({}·[]·"")은 두 글자라 뺀다. 요약을 적기 전(2026-12-02) 기록은 null. */
-export function hasOf(sizes) {
-  let o;
-  try { o = JSON.parse(sizes); } catch { return null; }
-  if (!isObj(o)) return null;
-  const names = (part) => Object.keys(o).filter((k) => k.startsWith(part) && o[k] !== 2).map((k) => k.slice(part.length));
-  return { fixes: names("checkFixes."), settings: names("settings."), edits: names("reportEdits.").length, transfers: o.transferLog > 2 };
+/** 저장할 때 꼬리표에 적어 둔 담긴 항목 요약(cloudsave.mjs summaryOf). 요약이 없으면(2026-12-02 앞 기록) null.
+ *  2026-12-29 앞 기록은 항목별 크기(editSizes)만 있어 그것에서 만든다. */
+export function hasOf(meta) {
+  const read = (v) => { try { const o = JSON.parse(v); return isObj(o) ? o : null; } catch { return null; } };
+  const has = read(meta?.has);
+  if (has) return has;
+  const sizes = read(meta?.editSizes);
+  return sizes && summaryOf(sizes);
 }
 
 export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch }) {
@@ -58,8 +59,8 @@ export function makeSavedValues({ bucket, token, fetchFn = globalThis.fetch }) {
      *  앞 기록과 값이 같은지는 요약으로 알 수 없으므로 묶지 않고 모두 보인다. */
     async points() {
       try {
-        const items = await listNames({ fetchFn, bucket, auth: `Bearer ${await token()}`, prefix: "history/", fields: "items(name,metadata(madeAt,editSizes))", what: "기록 목록 읽기" });
-        const points = items.filter((it) => NAME.test(it.name)).map((it) => ({ name: it.name, madeAt: it.metadata?.madeAt ?? null, has: hasOf(it.metadata?.editSizes) }));
+        const items = await listNames({ fetchFn, bucket, auth: `Bearer ${await token()}`, prefix: "history/", fields: "items(name,metadata(madeAt,has,editSizes))", what: "기록 목록 읽기" });
+        const points = items.filter((it) => NAME.test(it.name)).map((it) => ({ name: it.name, madeAt: it.metadata?.madeAt ?? null, has: hasOf(it.metadata) }));
         // 이름 순서는 「-edits」가 그날 시각 이름보다 앞이라, 만든 시각(madeAt)으로 줄 세운다.
         points.sort((x, y) => String(y.madeAt ?? "").localeCompare(String(x.madeAt ?? "")) || y.name.localeCompare(x.name));
         return { status: 200, points };

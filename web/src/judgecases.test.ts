@@ -60,7 +60,7 @@ const gapOf = (o: { row?: object | null; out?: boolean; skip?: string; end?: str
 const noRev = { parts: [{ key: "revenue_not_yet", amount: -5 }] }, NV = "장부에 전표 없음";
 
 const base = buildOwn(caps(), "20261201", { minCash: 100_000 })!.model;
-const home = (topic: string, model: object | null, o: Partial<HomeIn> = {}): V => judgeHome({ today: "2026-12-01", model: model && ({ ...base, holds: [], advice: [], checks: [], loans: [], ...model } as unknown as ReportModel), targets: {}, madeTransfer: () => false,
+const home = (topic: string, model: object | null, o: Partial<HomeIn> = {}): V => judgeHome({ today: "2026-12-01", model: model && ({ ...base, holds: [], advice: [], checks: [], loans: [], ...model } as unknown as ReportModel), targets: {}, madeTransfer: () => false, transferLeft: () => 0,
   closing: { lawNeeds: 0, planConfirmed: true, planYear: 2027 }, taxes: [], todos: [], lateNexts: [], ...o }).judged.find((j) => j.topic === topic) ?? NONE;
 const file = (checked: boolean, o: Partial<HomeIn> = {}) => home("대량이체", { payouts: [{ id: "a", client: "A", amount: 1, checked }], fourWeeks: { ...base.fourWeeks, payDate: "2026-12-04" } }, o);
 const loan = (o: object, holds: Hold[] = []) => home("차입금 만기", { holds, loans: [{ key: "7", name: "은행", balance: 100, due: "2026-11-30", dueFrom: "차입금현황", ...o }] });
@@ -172,6 +172,8 @@ const CASES: Record<string, [JudgeState, (() => V) | (() => V)[], ...(() => V)[]
   "homeJudge:no-payout": ["끝남", () => file(false), () => file(true)],
   "homeJudge:pay-past": ["끝남", () => file(true, { today: "2026-12-05" }), () => file(true, { today: "2026-12-04" })],
   "homeJudge:pay-made": ["끝남", () => file(true, { madeTransfer: (d) => d === "2026-12-04" }), () => file(true, { madeTransfer: (d) => d === "2026-11-27" })],
+  "homeJudge:pay-left": ["물어볼 것", () => file(true, { madeTransfer: () => true, transferLeft: () => 2 }), () => file(true, { madeTransfer: () => true, transferLeft: () => 0 }), () => file(true, { madeTransfer: () => true, transferLeft: () => null }), () => file(true, { transferLeft: () => 2 })],
+  "homeJudge:pay-unread": ["판단 못 함", () => file(true, { madeTransfer: () => true, transferLeft: () => null }), () => file(true, { madeTransfer: () => true, transferLeft: () => 0 }), () => file(true, { transferLeft: () => null })],
   "homeJudge:pay-file": ["물어볼 것", () => file(true), () => file(true, { madeTransfer: () => true }), () => file(false)],
   "homeJudge:law-needs": ["물어볼 것", () => home("세법 기준", {}, cl(1, true)), () => home("세법 기준", {}, cl(0, true))],
   "homeJudge:law-ok": ["끝남", () => home("세법 기준", {}, cl(0, true)), () => home("세법 기준", {}, cl(1, true)), () => home("세법 기준", {}, { closing: null })],

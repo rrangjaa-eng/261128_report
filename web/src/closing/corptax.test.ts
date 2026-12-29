@@ -301,6 +301,10 @@ describe("승용차 감가상각 한도는 차마다", () => {
     expect(per.why).toContain("차마다");
     // 6달만 가진 차: 한도 4,000,000 → 5,000,000 중 1,000,000 넘음
     expect(a({ dep: 5_000_000, months: [6], perCar: [{ dep: 5_000_000, months: 6 }], kind: "승용차", log: "예" }).amount).toBe(1_000_000);
+    // 2027년 1월 1일부터 산 차는 한도 7,000,000(법인세법 27조의2, 부칙 7조)
+    const after = a({ dep: 12_000_000, months: [12], perCar: [{ dep: 12_000_000, months: 12, acquired: "20270101" }], kind: "승용차", log: "예" });
+    expect(after.amount).toBe(5_000_000);
+    expect(after.why).toContain("7,000,000원");
     // 차별 목록이 없으면(직접 입력·묶음) 예전처럼 합계
     expect(a({ dep: 14_000_000, months: [12, 12], kind: "승용차", log: "예" }).amount).toBe(0);
   });

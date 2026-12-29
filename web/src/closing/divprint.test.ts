@@ -79,3 +79,25 @@ describe("배당 세금표 용어: 「돈」 대신 업무 용어(docs/rules/scr
     expect(dividendSheet(m)).toContain("주주 실수령액");
   });
 });
+
+// 다시 검토 지적(2026-12-29): 화면은 연도로 적는데 인쇄본은 「올해」였다. 이름을 지키려고 넣은 보이지 않는 글자는 화면 글에 남았다.
+describe("지난 해 결산의 인쇄본", () => {
+  const jr = (caps as unknown as Record<string, unknown>).wehago_journal;
+  const prev = { ...caps, wehago_journal: { label: "분개장", parts: {} }, wehago_journal_prev: jr } as unknown as Captures;
+  it("「올해」「내년」을 연도로 적는다", () => {
+    const m = buildClosing(prev, { ...answers, closingYear: 2026 } as never, "20270115")!;
+    expect(m.st.year).toBe(2026);
+    expect(dividendSheet(m).match(/.{0,20}(?:올해|작년|내년).{0,20}/g)).toBeNull();
+    expect(dividendSheet({ ...m, todayYear: 2026, advice: { ...m.advice, reasons: ["올해 이익"] } })).toContain("올해 이익");
+    expect(dividendSheet({ ...m, advice: { ...m.advice, reasons: ["올해 이익"] } })).toContain("2026년 이익");
+  });
+  it("보이지 않는 글자는 화면에 남지 않고 장부 이름은 그대로다", () => {
+    const rows = [...(jr as { parts: { a: { rows: Record<string, unknown>[] } } }).parts.a.rows.map((r) => (r.no_acct === "2" ? { ...r, nm_remark: "올해 감사 선물" } : r))];
+    for (const [c, a, day] of [[{ ...caps, wehago_journal: { label: "분개장", parts: { a: { at: "x", rows } } } }, answers, "20261130"],
+      [{ ...prev, wehago_journal_prev: { label: "분개장", parts: { a: { at: "x", rows } } } }, { ...answers, closingYear: 2026 }, "20270115"]] as const) {
+      const html = renderClosing(buildClosing(c as unknown as Captures, a as never, day)!);
+      expect(html).toContain("올해 감사 선물");
+      expect(html).not.toContain("\u2060");
+    }
+  });
+});

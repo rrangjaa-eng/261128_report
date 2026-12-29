@@ -19,7 +19,7 @@ import { isEdited, mountSheet, revealInSheet, type Sheet } from "./sheet";
 import { keepFit } from "../fit";
 import { buildOwnParts, type OwnData } from "./fromCalc";
 import { job, refresher } from "../slowly";
-import { esc } from "./format";
+import { esc, refsIn } from "./format";
 import { ftMount, type FtState } from "./filterTable";
 import type { Change } from "../recalc";
 import { payoutOff } from "../payouts/keys";
@@ -114,7 +114,7 @@ function manualOutForm(xs: ManualOut[], asOf: string, banks: ReportModel["banks"
   const rows = xs.map((x) => `<tr${x.date <= cut ? ' class="is-past"' : ""}><td>${d(x.date)}${sub(x)}</td><td>${what(x)}</td><td class="n">${amt(x.amount)}</td><td><button type="submit" class="link-btn" name="del" value="${esc(x.id)}" formnovalidate>삭제</button></td></tr>`).join("");
   const pairs = banks.flatMap((f) => banks.map((t) => (f.key === t.key ? "" : `<option value="${esc(JSON.stringify([f.key, t.key]))}">${esc(f.name)} → ${esc(t.name)}</option>`))).join("");
   const pick = banks.length > 1 ? ` <select name="bank" aria-label="통장 간 이체"><option value="">일반 출금</option>${pairs}</select>` : "";
-  return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용">${pick}</td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">${say("반영한 금액·날짜 그대로 예상 출금에 들어갑니다(이번 금요일 것은 금요일 출금 표에 줄로). 장부에 들어오면 지워 주세요. 통장 간 이체는 금요일 출금 표에 줄로만 보이고, 장부에 같은 이체가 들어오면 빠집니다.")}</span></form>`;
+  return `<form class="own-manual no-print" id="own-manual"><table class="own-loans-t"><caption id="r-manual">예정 출금 직접 입력(장부·인트라넷에 없는 것)</caption><thead><tr><th>날짜</th><th>내용</th><th class="n">금액(원)</th><th></th></tr></thead><tbody><tr class="own-manual-new"><td><input type="date" name="date" aria-label="출금 날짜"></td><td><input name="label" autocomplete="off" placeholder="예: 행사장 계약금" aria-label="내용">${pick}</td><td class="n"><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="금액"></td><td><button type="submit" class="tool-btn" name="add" value="1">입력</button></td></tr>${rows}</tbody></table><span class="sub own-manual-msg">${say("반영한 금액·날짜 그대로 예상 출금에 들어갑니다(이번 금요일 것은 금요일 출금 표에 줄로). 이체 파일에는 들어가지 않으니 은행에서 따로 보내 주세요. 장부에 들어오면 지워 주세요. 통장 간 이체는 금요일 출금 표에 줄로만 보이고, 장부에 같은 이체가 들어오면 빠집니다.")}</span></form>`;
 }
 export function mountOwn(el: HTMLElement, backend: Backend, today: () => string, onChange: (c: Change) => void = () => {}, checks?: PayoutCheckStore, corpTax: () => CashEvent[] = () => [], accounts: () => HintAccount[] | null = () => null, outlooks: () => import("../calc/outlook").ReportOutlook[] = () => []) {
   let data: OwnData | null = null;
@@ -164,7 +164,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
   // 나머지는 처음 볼 때, 또는 주소·근거 서랍이 그 안의 줄을 찾을 때 그린다. 값이 바뀌면 upToDate 에서 빼 두고, 다시 볼 때 새로 그린다.
   const sheets: Record<Exclude<OwnPart, "todo">, Sheet> = { cash, in: income, pl, proj, client, req, check };
   const upToDate = new Set<OwnPart>();
-  const peeked = new Map<OwnPart, string>();   // 안 그린 부분의 글(항목 찾기용). 값이 바뀌면 비운다
+  const peeked = new Map<OwnPart, Set<string>>();   // 안 그린 부분에 있는 항목들. 값이 바뀌면 비운다
   const held = new Map<OwnPart, () => void>();   // 통째로 다시 그린 뒤 아직 안 연 부분에 적던 값
   const boxOf = (k: OwnPart) => el.querySelector<HTMLElement>(`.opart[data-opart="${k}"]`);
   /** 그 부분의 표를 지금 값으로. 이미 지금 값이면 아무것도 하지 않는다. */
@@ -186,8 +186,7 @@ export function mountOwn(el: HTMLElement, backend: Backend, today: () => string,
     if (!data) return null;
     const p = el.querySelector(`#r-${CSS.escape(ref)}`)?.closest<HTMLElement>(".opart")?.dataset.opart as OwnPart | undefined;
     if (p && (p === "todo" || upToDate.has(p))) return p;
-    const id = ` id="r-${esc(ref)}"`;
-    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && (peeked.get(k) ?? peeked.set(k, sheets[k].peek()).get(k)!).includes(id)) ?? null;
+    return (Object.keys(sheets) as (keyof typeof sheets)[]).find((k) => !upToDate.has(k) && (peeked.get(k) ?? peeked.set(k, refsIn(sheets[k].peek())).get(k)!).has(ref)) ?? null;
   }
   /** 주소의 항목으로 간다. 그 항목이 든 부분을 그린 뒤 그 줄로. */
   function goRef(r: string) {

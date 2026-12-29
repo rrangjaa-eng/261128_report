@@ -1,6 +1,6 @@
 // 제안 8 「수집 전후 달라진 것 요약」: 자료 수집 전(before)과 후(after)의 자료를 견줘 무엇이 달라졌는지 짧게 보인다.
 // 열쇠는 코드로만 잡는다(이름으로 맞추지 않음). 줄 순서가 달라도 같은 것으로 본다. 장부 값은 바꾸지 않고 세기만 한다.
-//  - 분개장: 전표일(da_date)+전표번호(no_acct). 줄은 normalizeJournal 로 읽어 중복을 한 번만 센다.
+//  - 분개장(올해·작년): 같은 해끼리 전표일(da_date)+전표번호(no_acct). 줄은 normalizeJournal 로 읽어 중복을 한 번만 센다.
 //  - 자금계획 상세: 받을 때마다 줄 번호가 바뀔 수 있어(report/changes.ts) 번호는 쓰지 않는다. 비고의 원전표(거래처코드·일자·순번), 없으면 입출금·거래처코드·자금항목 코드로 묶고
 //    그 안에서 일자·금액이 같은 것끼리 짝을 짓는다(planFromParts: 조각끼리 겹친 같은 줄은 한 번만).
 //  - 인트라넷 지급요청(작년·올해·내년 목록): quo_num(요청 고유번호, paymentKey). 목록 번호는 다시 매겨져 쓰지 않는다.
@@ -11,6 +11,7 @@ import { voucherKey } from "./calc/keys";
 import { payDue, payDueText } from "./calc/payreq";
 import { str } from "./calc/str";
 import { planItems, paymentKey } from "./calc/parts";
+import { journalRowsByYear, openingPartGisu, trialPartYear } from "./calc/yearview";
 import { withPlanDirection } from "./calc/plandir";
 import { YEAR_LIST_SOURCES, yearListRows, type YearListResult } from "./calc/yearLists";
 import { amt, cnt, parseLooseAmount } from "./calc/money";
@@ -21,7 +22,6 @@ import { howBox, type How, say } from "./calc/how";
 
 const TOP = 5;
 const partsOf = (c: Captures, s: string) => Object.entries(c[s]?.parts ?? {});
-const rowsOf = (c: Captures, s: string): RawRow[] => partsOf(c, s).flatMap(([, p]) => p.rows as RawRow[]);
 const ymd = toIso;
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -82,7 +82,12 @@ function vouchers(rows: RawRow[]): Map<string, V> {
   return out;
 }
 function journalDiff(b: Captures, a: Captures): JournalDiff {
-  const vb = vouchers(rowsOf(b, "wehago_journal")), va = vouchers(rowsOf(a, "wehago_journal"));
+  // 같은 해끼리만 견준다. 1월 첫 받기에서 올해 자리의 장부가 작년 것에서 새해 것으로 바뀌어도 작년 전표가 없어진 것으로 세지 않는다(문제 분석 1-5).
+  // 앞뒤에 다 있는 해와, 앞에 없던 새해(뒤 자료의 가장 늦은 해)만 센다. 처음 받은 지난 해 장부는 새 전표가 아니다.
+  const jb = journalRowsByYear(b), ja = journalRowsByYear(a), last = [...jb.keys()].sort().pop() ?? "";
+  const years = [...ja.keys()].filter((y) => jb.has(y) || y > last);
+  const of = (m: Map<string, RawRow[]>) => vouchers(years.flatMap((y) => m.get(y) ?? []));
+  const vb = of(jb), va = of(ja);
   let added = 0, changed = 0, addedDebit = 0;
   const news: BigItem[] = [];
   for (const [k, v] of va) {
@@ -189,8 +194,22 @@ function payDiff(b: Captures, a: Captures): PayDiff | null {
   return { added, addedAmount, addedUnknown, statusChanged, removed, top: news.slice(0, TOP) };
 }
 
-const SPECIAL = new Set(["wehago_journal", "wehago_plan_detail", ...YEAR_LIST_SOURCES.payment]);
+const SPECIAL = new Set(["wehago_journal", "wehago_journal_prev", "wehago_plan_detail", ...YEAR_LIST_SOURCES.payment]);
 const count = (c: Captures, s: string) => partsOf(c, s).reduce((n, [, p]) => n + p.rows.length, 0);
+
+/** 해가 바뀌면 작년 것이 「_prev」 자리로 옮겨 가는 자료와 그 조각의 해(기수). 두 자리를 합쳐 같은 해끼리만 견준다: 새해 것과 작년 것을 견주면 줄 수가 크게 줄어든 것처럼 보인다. */
+const MOVED: Record<string, (k: string, p: { rows: unknown[] }) => string | null> = { wehago_trial_balance: trialPartYear, wehago_opening: openingPartGisu };
+/** 해 → 조각 이름(시산표는 기준일이 달라도 그해 하나) → 가장 늦게 받은 조각의 줄 수. 해를 모르면 "". */
+function yearCounts(c: Captures, s: string): Map<string, number> {
+  const best = new Map<string, { y: string; at: string; n: number }>();
+  for (const [k, p] of [...partsOf(c, s), ...partsOf(c, `${s}_prev`)]) {
+    const y = MOVED[s]!(k, p) ?? "", id = s === "wehago_trial_balance" ? y : k, o = best.get(id);
+    if (!o || String(p.at) > o.at) best.set(id, { y, at: String(p.at), n: p.rows.length });
+  }
+  const out = new Map<string, number>();
+  for (const { y, n } of best.values()) out.set(y, (out.get(y) ?? 0) + n);
+  return out;
+}
 
 export function collectDiff(before: Captures, after: Captures): Diff {
   const first = Object.keys(before).length === 0;
@@ -204,6 +223,12 @@ export function collectDiff(before: Captures, after: Captures): Diff {
   const others: CountDiff[] = [];
   if (!first) for (const s of Object.keys(after)) {
     if (SPECIAL.has(s) || !has(after, s) || !has(before, s)) continue;
+    if (MOVED[s.replace(/_prev$/, "")]) {
+      if (s.endsWith("_prev")) continue;
+      const x = yearCounts(before, s), z = yearCounts(after, s), ys = [...z.keys()].filter((y) => x.has(y)), tot = (m: Map<string, number>) => sum(ys.map((y) => m.get(y)!));
+      if (tot(x) !== tot(z)) others.push({ source: s, label: ALL_SOURCES[s] ?? after[s]!.label, before: tot(x), after: tot(z) });
+      continue;
+    }
     const b = count(before, s), a = count(after, s);
     if (a !== b) others.push({ source: s, label: ALL_SOURCES[s] ?? after[s]!.label, before: b, after: a });
   }

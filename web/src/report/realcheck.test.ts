@@ -27,6 +27,12 @@ describe("실제 자료 대조 검사", () => {
     expect(Object.keys(s.pages)).toEqual(expect.arrayContaining(["대표 주간", "대표 월간", "대표 연간", "결산-tax", "본인-proj"]));
     expect(Object.keys(s.audit).length).toBeGreaterThan(60);
   });
+  it("1월에 아직 작년 장부로 보일 때는 팀 목표도 그 장부의 해 것을 쓴다(사이트 ownPage goalYear 와 같게)", () => {
+    const b = { ...backup, settings: { teamTargets: { 2026: { "0001": 777_000_000 }, 2027: { "0001": 333_000_000 } } } };
+    const all = Object.values(snapshot(b, "20270106")!.pages).join("");
+    expect(all).toMatch(/777,000,000|7억 7,700만/);
+    expect(all).not.toMatch(/333,000,000|3억 3,300만/);
+  });
   it("자료가 없는 백업이면 null", () => {
     expect(snapshot({ kind: "report-261128-backup", extension: {}, uploads: {} }, "20261130")).toBeNull();
   });

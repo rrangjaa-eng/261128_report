@@ -1,6 +1,6 @@
 // 대량이체 화면 한 장(사용자 승인 2026-12-26): 지급일에 나갈 지급마다 한 줄 — 은행과 계좌 · 예금주 · 마지막 이체 · 금액 · 확인할 것.
 // 그리기만 한다. 파일에 들어가는 줄은 build.ts 의 결과, 승인 전 여부와 요청서 내용은 대표 보고 모델(readiness.ts payInfo)을 읽는다. 움직임은 ui.ts.
-import { say, sayHtml } from "../calc/how";
+import { linesOf, say, sayHtml } from "../calc/how";
 import { tradeKey } from "../calc/keys";
 import { amt, cnt, isBlank, parseLooseAmount, wonT } from "../calc/money";
 import { mdKo, seoulIso, toIso } from "../calc/util";
@@ -12,7 +12,7 @@ import type { PayInfo } from "../report/readiness";
 import { BANK_CODES } from "./bank";
 import { bookOf, live, type AccountsFile, type SavedAccount } from "./book";
 import { buildTransfer, maskNumber, type Blocked, type BlockKind, type Splits, type TransferLine, type TransferPick } from "./build";
-import { lastSent, repeats, type LogEntry } from "./history";
+import { lastSent, repeats, type LogEntry, type Repeat } from "./history";
 import { accountWarnings } from "./warn";
 
 /** 저장 전에 넣던 값(메모리에만). 화면을 다시 그려도 이 값으로 칸을 채운다. rows = 나누기 줄. */
@@ -40,7 +40,11 @@ export interface TransferState {
   log: LogEntry[];
   now: string;
   done: string;
+  /** 만든 기록을 클라우드에 아직 올리지 못한 파일 이름(없으면 올렸거나 만들지 않음). */
+  unsent?: string;
   review?: string;
+  /** 만들기를 눌러 다른 PC의 기록·계좌를 확인하는 중: 단추를 끈다. */
+  busy?: boolean;
   /** 이번 파일에서 뺀 지급(체크 열쇠 key). 금요일 출금 체크와 따로 — 파일을 나눠 만들 때만 쓴다. 지급일을 바꾸면 비운다. */
   skip?: Set<string>;
   /** 이번 금요일 출금마다 요청서 내용과 관리팀 승인 전 여부(체크 열쇠로). 대표 주간 보고의 지급일에만 있다. */
@@ -86,13 +90,13 @@ export function renderTransfer(s: TransferState): string {
   const day = mdKo(s.payDate), on = s.picks.filter((p) => !s.unchecked.has(p.id)), skip = s.skip ?? new Set<string>(), ready = !!s.accounts && !s.accError;
   const { lines, blocked } = ready ? buildTransfer(on.filter((p) => !skip.has(p.key)), bookOf(s.accounts!), s.splits) : { lines: [], blocked: [] };
   const sumOf = (xs: readonly { amount: number }[]) => xs.reduce((a, x) => a + x.amount, 0);
-  const again = new Map(repeats(s.log, lines, s.now).map((r) => [r.sig, r])), last = lastSent(s.log, s.payDate);
+  const again = new Map(repeats(s.log, lines, s.now, s.picks).map((r) => [r.sig, r])), last = lastSent(s.log, s.payDate);
   const lineOf = (key: string) => lines.filter((l) => l.key === key), blockOf = new Map(blocked.flatMap((b) => b.picks.map((p) => [p.id, b] as const)));
   const warnOf = (ids: readonly (string | undefined)[]) => [...new Set(ids.flatMap((id) => { const a = s.accounts?.accounts.find((x) => x.id === id); return a ? accountWarnings(a, s.accounts!.accounts, s.now) : []; }))];
 
   // 확인할 줄을 위로. 체크를 켜고 꺼도 줄이 움직이지 않게 순서는 모두 체크했다고 보고 정한다.
   const all = ready ? buildTransfer(s.picks, bookOf(s.accounts!)) : { lines: [], blocked: [] };
-  const allAgain = new Set(repeats(s.log, all.lines, s.now).map((r) => r.sig));
+  const allAgain = new Map(repeats(s.log, all.lines, s.now, s.picks).map((r) => [r.sig, r]));
   const first = new Set([...all.blocked.flatMap((b) => b.picks), ...all.lines.filter((l) => warnOf([l.accountId]).length || l.picks.some((p) => allAgain.has(p.sig))).flatMap((l) => l.picks), ...s.picks.filter((p) => s.pays?.get(p.key)?.waiting)].map((p) => p.id));
   const picks = [...s.picks.filter((p) => first.has(p.id)), ...s.picks.filter((p) => !first.has(p.id))];
   const openX = s.open ? openRow(s.open, picks) : null;
@@ -105,9 +109,10 @@ export function renderTransfer(s: TransferState): string {
     const notes: string[] = [], quiet: string[] = [], hit = again.get(p.sig), warns = warnOf(mine.map((l) => l.accountId));
     if (b) notes.push(`<b>${esc(blockText(b))}</b> ${blockBtn(b, x)}`);
     if (checked && !off && s.pays?.get(p.key)?.waiting) notes.push("<b>아직 관리팀 승인 전입니다.</b> 이번에 안 내면 체크를 뺍니다.");
-    if (hit && !off) notes.push(`<b title="${esc(hit.file)}">${md(seoulIso(hit.madeAt))}에 만든 파일에 이미 있습니다.</b> <button type="button" class="tool-btn is-small" data-act="skip-sent" data-keys="${esc(p.key)}">이번 파일에서 빼기</button>`);
+    if (hit && !off) notes.push(`<b title="${esc(hit.file)}">${md(seoulIso(hit.madeAt))}에 만든 파일에 ${hit.was === undefined ? "이미 있습니다." : `같은 전표가 ${wonT(hit.was)}으로 있습니다.`}</b> ${hit.was === undefined ? "" : "나눠 내는 것이 아니면 두 번 보내지 않게 확인해 주세요. "}<button type="button" class="tool-btn is-small" data-act="skip-sent" data-keys="${esc(p.key)}">이번 파일에서 빼기</button>`);
     if (warns.length && !off) notes.push(`<b>계좌를 확인해 주세요.</b> ${esc(warns.join(" · "))}`);
-    if (!checked) quiet.push("이번에 내지 않습니다.");
+    const old = checked ? undefined : allAgain.get(p.sig);
+    if (!checked) quiet.push("이번에 내지 않습니다.", ...(old ? [`${md(seoulIso(old.madeAt))}에 만든 파일에는 들어 있습니다.`] : []));
     if (off) quiet.push("이번 파일에서 뺐습니다.");
     const parts = mine.filter((l) => l.part).length;
     if (parts) quiet.push(`${cnt(parts)}번에 나눠 보냅니다.`);
@@ -128,22 +133,23 @@ export function renderTransfer(s: TransferState): string {
     : s.accError ? "거래처 계좌를 읽지 못해 파일을 만들 수 없습니다." : !ready ? "거래처 계좌를 읽는 중입니다."
     : need ? `확인할 것 ${cnt(need)}가지가 남았습니다. 노란 줄만 보고 파일을 만들면 됩니다.`
     : lines.length ? unknown ? `계좌는 모두 맞습니다. 승인을 확인하지 못한 지급이 ${cnt(unknown)}건 있습니다(지급 요청서가 없거나 못 읽음).` : "계좌와 승인이 모두 맞습니다. 바로 파일을 만들 수 있습니다." : "이번 파일에 넣을 것을 골라 주세요.";
-  const make = ready ? `<button type="button" class="btn pri" id="pay-make"${lines.length ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${lines.length ? ` (${cnt(lines.length)}행)` : ""}</button>` : "";
+  const make = ready ? `<button type="button" class="btn pri" id="pay-make"${lines.length && !s.busy ? "" : " disabled"}>${s.review ? "확인 후 이체 파일 만들기" : "이체 파일 만들기"}${lines.length ? ` (${cnt(lines.length)}행)` : ""}</button>` : "";
   const spans = [{ k: "now", name: "이번 이체", title: `${day} 이체 ${ready ? `${cnt(lines.length)}건, ${wonT(out)}` : `${cnt(on.length)}건, ${wonT(total)}`}`, lead, html: `${table}${lowerTable([...(ready && s.picks.length ? [useRow(on.filter((p) => skip.has(p.key)), lines, again), blockedRow(blocked)] : []), logRow(s.log)])}`,
-    go: `<label class="pay-date">지급일 <input type="date" id="pay-date" value="${toIso(s.payDate)}"></label><a class="btn" href="#own/manual">직접 한 건 더하기</a>${make}` },
+    go: `<label class="pay-date">지급일 <input type="date" id="pay-date" value="${toIso(s.payDate)}"></label><a class="btn" href="#own/manual" title="자금계획에 없는 출금을 예상 출금에 적습니다. 이체 파일에는 들어가지 않으니 은행에서 따로 보내세요.">예정 출금 적기(파일에는 안 들어감)</a>${make}` },
   ...(ready ? [savedSpan(s, openX, warnOf)] : [])];
   return `<section class="tool transfer">
   ${s.unreadable ? `<p class="tool-warn">자금계획 ${cnt(s.unreadable)}줄은 날짜·금액을 읽지 못해 목록에 없습니다.</p>` : ""}
   ${s.accError ? `<p class="tool-warn">거래처 계좌를 읽지 못했습니다(${esc(s.accError)}). <button type="button" class="tool-btn is-small" data-act="reload">다시 읽기</button></p>` : ""}
   ${s.review ? `<p class="tool-warn" role="alert">${say(s.review)}</p>` : ""}
+  ${s.unsent ? `<p class="tool-warn" role="alert">${say(linesOf(`${s.unsent} 파일을 만든 기록을 클라우드에 올리지 못했습니다.`, "다른 PC에서는 이 파일을 모르니 이 PC에서 이어서 해 주세요."))}</p>` : ""}
   ${s.done && ready ? `<p class="meta pay-done" role="status">${esc(s.done)}</p>` : ""}
   ${sheetBox("r-pay", spans, "", "")}
 </section>`;
 }
 
 /** 이번 파일에 넣을 줄: 파일의 행 그대로, 그 아래 이번 파일에서만 뺀 지급. 금요일 출금 체크는 두고 파일을 나눠 만들 때 쓴다. */
-function useRow(off: TransferPick[], lines: TransferLine[], again: ReadonlyMap<string, unknown>) {
-  const seen = new Set<string>(), sent = [...new Map(lines.flatMap((l) => l.picks).filter((p) => again.has(p.sig)).map((p) => [p.key, p])).keys()];
+function useRow(off: TransferPick[], lines: TransferLine[], again: ReadonlyMap<string, Repeat>) {
+  const seen = new Set<string>(), sent = [...new Map(lines.flatMap((l) => l.picks).filter((p) => again.has(p.sig) && again.get(p.sig)!.was === undefined).map((p) => [p.key, p])).keys()];
   const text = off.length ? `${cnt(lines.length)}행을 넣고 ${cnt(off.length)}건은 뺍니다.` : lines.length ? `${cnt(lines.length)}행을 모두 넣습니다. 이번 파일에서만 뺄 줄이 있으면 여기서 고릅니다.` : "넣을 줄이 없습니다.";
   const box = (keys: string[], on: boolean, name: string) => `<input type="checkbox" data-use="${esc(keys.join("\u001f"))}"${on ? " checked" : ""} aria-label="${esc(name)} 이번 파일에 넣기">`;
   const row = (l: TransferLine) => {
@@ -164,7 +170,7 @@ function blockedRow(blocked: Blocked[]) {
 function logRow(log: LogEntry[]) {
   const xs = [...log].sort((a, b) => b.madeAt.localeCompare(a.madeAt)), sum = (e: LogEntry) => e.items.reduce((a, i) => a + i.amount, 0), t = xs[0];
   return { x: "log", label: "지난 이체 파일", text: t ? `${md(seoulIso(t.madeAt))}에 ${cnt(t.items.length)}건, ${wonT(sum(t))}` : "아직 만든 파일이 없습니다.",
-    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th class="n">건수</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${md(seoulIso(e.madeAt))}</td><td>${md(toIso(e.payDate))}</td><td class="n">${cnt(e.items.length)}</td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
+    body: t ? `<table><thead><tr><th>만든 날</th><th>지급일</th><th>거래처</th><th class="n">금액</th></tr></thead><tbody>${xs.map((e) => `<tr><td title="${esc(e.file)}">${md(seoulIso(e.madeAt))}</td><td>${md(toIso(e.payDate))}</td><td><details><summary>${cnt(e.items.length)}건 보기</summary><table><tbody>${e.items.map((i) => `<tr><td>${esc(i.tradeName || "(거래처 없음)")}</td><td class="n">${amt(i.amount)}</td></tr>`).join("")}</tbody></table><p class="meta">${esc(e.file)}</p></details></td><td class="n">${amt(sum(e))}</td></tr>`).join("")}</tbody></table>` : `<p class="meta">파일을 만들면 여기에 남습니다.</p>` };
 }
 
 /** 저장된 계좌: 계좌마다 한 줄. */

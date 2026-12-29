@@ -121,6 +121,9 @@ function journalsByYear(c: Captures): Map<string, Entry> {
   return out;
 }
 
+/** 해별 분개장 줄(해마다 그해 장부를 가장 많이 담은 조각 하나). 수집 전후 견줌처럼 해를 넘겨 견줄 때 쓴다. */
+export const journalRowsByYear = (c: Captures): Map<string, RawRow[]> => new Map([...journalsByYear(c)].map(([y, e]) => [y, e.part.rows as RawRow[]]));
+
 /** 초기이월 조각과 계정별 거래처 값을 해별로. yearOf: 초기이월 조각의 해(모르면 null). 거래처 값은 열쇠에 해가 없어 같은 자리의 가장 늦은 초기이월 목록(bsflist_01)의 해를 따른다. */
 function openingsByYear(c: Captures, yearOf: (e: Entry) => string | null, fallback: (source: string) => string | null) {
   const ops = [...entriesOf(c, OP), ...entriesOf(c, OPP)];

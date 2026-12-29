@@ -122,13 +122,13 @@ export interface Period {
   rec: Record<RecKey, number>;
 }
 /** 달별 줄: 세 칸·합계·달 말 잔액, cash = 그 달 항목별 금액(기간 Y.cash 와 같은 나눔). */
-export interface MonthRow { month: number; op: number; inv: number; fin: number; total: number; end: number; cash: Record<CashKey, number> }
+export interface MonthRow { month: number; op: number; inv: number; fin: number; total: number; /** 모르면 null(초기이월 없음). */ end: number | null; cash: Record<CashKey, number> }
 export interface CashStatement {
   year: number; from: string; to: string;
-  /** 기간 처음·끝 통장 잔액(초기이월 + 장부). */
-  start: number; end: number;
+  /** 기간 처음·끝 통장 잔액(초기이월 + 장부). 초기이월을 모르면 null(0원에서 세지 않음). 그때는 월말 잔액·정기예금도 null. */
+  start: number | null; end: number | null;
   /** 끝 날의 정기예금·적금 잔액(통장 잔액에는 안 들어감). */
-  deposit: number;
+  deposit: number | null;
   Y: Period; months: MonthRow[];
   /** 처음 잔액 + 오간 돈 − 끝 잔액. 0 이어야 한다. */
   diff: number;
@@ -147,9 +147,11 @@ function close(p: Period): Period {
   return p;
 }
 
-export function cashStatement(opening: OpeningEntry[], all: JournalLine[], asOf: string): CashStatement {
+/** opening = 초기이월. 자료가 없으면 null 을 넘긴다(빈 목록 [] 은 「잔액이 0원」이라는 뜻). */
+export function cashStatement(known: OpeningEntry[] | null, all: JournalLine[], asOf: string): CashStatement {
   const year = Number(asOf.slice(0, 4)), from = `${year}0101`;
-  const lines = withoutClosingTransfer(all).filter((l) => l.date <= asOf);
+  const lines = withoutClosingTransfer(all).filter((l) => l.date <= asOf), opening = known ?? [];
+  const bal0 = (n: number) => (known ? n : null);
   let start = opening.reduce((n, o) => n + (inGroup(o.account, "cash") ? openingToBalance(o.account, o.amount, o.name) ?? 0 : 0), 0);
   const inYear: JournalLine[] = [];
   for (const l of lines) {
@@ -182,7 +184,7 @@ export function cashStatement(opening: OpeningEntry[], all: JournalLine[], asOf:
   let bal = start;
   for (let m = 1; m <= lastM; m++) {
     const p = close(byMonth.get(m) ?? mk());
-    bal += p.total; months.push({ month: m, op: p.op, inv: p.inv, fin: p.fin, total: p.total, end: bal, cash: p.cash });
+    bal += p.total; months.push({ month: m, op: p.op, inv: p.inv, fin: p.fin, total: p.total, end: bal0(bal), cash: p.cash });
   }
   const end = start + lines.reduce((n, l) => n + (l.date >= from && inGroup(l.account, "cash") ? l.debit - l.credit : 0), 0);
   const deposit = opening.reduce((n, o) => n + (inGroup(o.account, "deposit") ? openingToBalance(o.account, o.amount, o.name) ?? 0 : 0), 0)
@@ -190,5 +192,5 @@ export function cashStatement(opening: OpeningEntry[], all: JournalLine[], asOf:
   const recent = [...byMonth].filter(([m]) => m > lastM - 3).map(([, p]) => p);
   const spend = recent.reduce((n, p) => n + ITEMS.reduce((s, [k, sec]) => s + (sec === "op" && p.cash[k] < 0 ? -p.cash[k] : 0), 0), 0);
   const spendMonths = Math.min(3, lastM);
-  return { year, from, to: asOf, start, end, deposit, Y, months, diff: start + Y.total - end, alone, spendMonthly: spendMonths ? Math.round(spend / spendMonths) : 0, spendMonths };
+  return { year, from, to: asOf, start: bal0(start), end: bal0(end), deposit: bal0(deposit), Y, months, diff: start + Y.total - end, alone, spendMonthly: spendMonths ? Math.round(spend / spendMonths) : 0, spendMonths };
 }

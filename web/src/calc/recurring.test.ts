@@ -176,6 +176,25 @@ describe("recurringOutflows (자금계획에 없는 매달 꼭 나갈 돈)", () 
       const linked = [...q.byCard.values()].flatMap((m) => [...m.values()]).reduce((a, v) => a + v, 0);
       expect(rows.reduce((a, r) => a + r.amount, 0)).toBe(linked + q.unlinked.amount + q.costExcluded);
     });
+    // 해 넘김(문제 분석 1-1, 2026-12-29): 카드 목록은 예전 해 조각도 한 자리에 남는다.
+    it("장부 줄이 없는 앞 달 카드 사용은 밀린 것으로 세지 않는다(4월부터 작년 분개장을 넘기지 않을 때 결과가 달라지지 않게)", () => {
+      // 달마다 앞 달 사용보다 많이 내 앞 달 몫을 가르는 계산이 돈다. 6월 앞은 장부 줄이 없다.
+      const extra = ["01", "02", "03", "04", "05"].map((m) => C(`2026${m}28`, 2, 700_000));
+      const ls = [...base, ...["08", "09", "10", "11"].flatMap((m) => pay(`2026${m}20`, `pre${m}`, 150_000))];
+      const run = (more: ReturnType<typeof C>[]) => ev(recurringOutflows(ls, [], "20261130", "20270131", [], null, cardUses([...more, ...booked, ...nov], CARD_USED, "20261130")));
+      expect(run(extra)).toEqual(run([]));
+    });
+    it("1월: 작년 12월 카드 사용이 다음 카드 대금과 확정 대기에 들어간다", () => {
+      const dec = [C("20261210", 1, 500_000)];
+      const q = recurringOutflows([], [], "20270110", "20270131", [...base, ...pay("20261215", "p12", 400_000)], null, cardUses([...booked, ...nov, ...dec], CARD_USED, "20270110"));
+      expect(q.items.find((i) => i.key === "card:가상카드")!.cardGross).toBeGreaterThanOrEqual(500_000);
+      expect(q.cardPending!.rows.map((r) => r.date)).toContain("20261210");
+    });
+    it("확정 대기는 4월부터 올해 것만(작년 목록은 3월까지만 다시 받아, 그 뒤엔 전표상태가 멈춘 채 남음)", () => {
+      const at = (asOf: string) => recurringOutflows(lines, [], asOf, asOf, [], null, cardUses([C("20261105", 1, 500_000), C("20270105", 1, 10_000)], CARD_USED, asOf)).cardPending!.rows.map((r) => r.date);
+      expect(at("20270331")).toEqual(["20270105", "20261105"]);
+      expect(at("20270401")).toEqual(["20270105"]);
+    });
     it("미리 낸 돈은 다음 결제들에서 뺀다", () => {
       // 11/27 에 1,000,000 을 미리 냄 → 사용보다 200,000 더 냄. 12월 결제 0, 1월 결제 = 평균 550,000 − 200,000
       const q = card([...base, ...pay("20261127", "pp", 1_000_000)]);

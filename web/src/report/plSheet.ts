@@ -1,7 +1,7 @@
 // 손익·세금 「월별 손익」(사용자 승인 2026-12-25 「메뉴마다 표 한 장」): 대표 월간 보고에 들어가는 달의 손익을 매출에서 당기순이익까지 표 한 장으로.
 // 칸 = 보고 달 · 지난달 · 올해 지금까지 · 연말 예상 · 작년 · (재작년 장부가 있으면) 재작년 · 확인할 것과 달라진 까닭. 줄을 누르면 그 줄의 내역이 바로 아래.
 // 새 셈·새 판단 없음: 보고 달과 지난달은 월간 보고 모델(rep), 지금까지는 본인 모델(now)의 장부 누계, 세금과 연말 예상은 결산 모델, 확인할 것은 monthCheck(현황 확인표).
-// 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts unlinkOtherMonth).
+// 펼침의 줄 id(r-…)와 값은 모두 now 의 것이다: 주간·연간·경영관리 보고의 링크(#own/<항목>)가 그 숫자를 가리킨다(docs.ts linkToOwn).
 import { howTable, howRows, say, askWhy } from "../calc/how";
 import { mdSlash } from "../calc/util";
 import type { InvoiceRow, PLMonth, PrevYear, ReportModel, Won } from "./model";
@@ -28,7 +28,7 @@ export interface PlClosing {
   taxByYear: { year: number; payable: number; lawNeeds: number }[];
   outlooks: NonNullable<Parameters<typeof taxOf>[0]>["outlooks"];
   lawNeeds: number;
-  cash: { year: number; start: number; end: number } | null;
+  cash: { year: number; Y: { total: number } } | null;
   credit: { grade: { hi: string; lo: string } };
   surplus: { unappropriated: number | null };
   plan: { year: number }; planConfirmed: unknown;
@@ -260,7 +260,7 @@ function lower(rep: ReportModel, now: ReportModel, c: PlClosing | null, soon: So
     { x: "pl-inout", label: "입금·출금", text: `${month(lm.month)}에 ${wonT(lm.inTotal)}이 들어오고 ${wonT(lm.outTotal)}이 나갔습니다.`, body: body["pl-inout"]! },
     ...(body["pl-lag"] ? [{ x: "pl-lag", label: "장부 입력 지연", text: "당월·전월 숫자가 왜 잠정인지, 언제쯤 다 들어오는지 봅니다.", body: body["pl-lag"] }] : []),
     { href: "#closing/pay", label: "세금 내는 날", text: !soon ? none : soon.first ? `다음은 ${mdSlash(soon.first.date)} ${soon.first.label}${soon.first.amount ? ` ${wonT(soon.first.amount)}` : ""}.` : "곧 낼 세금이 없습니다." },
-    { href: "#closing/cash", label: "현금흐름", text: c?.cash ? `${c.cash.year}년 통장 잔액이 ${wonT(Math.abs(c.cash.end - c.cash.start))} ${c.cash.end >= c.cash.start ? "늘었습니다" : "줄었습니다"}. 이익과 다른 까닭을 봅니다.` : none },
+    { href: "#closing/cash", label: "현금흐름", text: c?.cash ? `${c.cash.year}년 통장 잔액이 ${wonT(Math.abs(c.cash.Y.total))} ${c.cash.Y.total >= 0 ? "늘었습니다" : "줄었습니다"}. 이익과 다른 까닭을 봅니다.` : none },
     { href: "#closing/credit", label: "잉여금·배당·신용", text: c ? `${y}년 말 잉여금 ${wonT(c.surplus.unappropriated, "모름")}, 신용등급 ${c.credit.grade.hi} ~ ${c.credit.grade.lo}(추정).` : none },
     { href: "#closing/budget", label: "다음 해 예산", text: c ? `${c.plan.year}년 예산 ${c.planConfirmed ? "확정함" : "초안(확정 전)"}.` : none },
     { href: "#watch", label: "경영 지표", text: "매출·입금, 사람, 비용을 작년과 견줍니다." },

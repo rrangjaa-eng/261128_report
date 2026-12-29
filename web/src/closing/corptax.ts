@@ -1,5 +1,6 @@
 // 세무조정과 법인세 예상(어림). 장부로 셀 수 있는 것만 넣고, 사람이 판단할 것은 '확인 필요'로 보이기만 한다.
 // 모든 결과는 세무사 확인 전 어림값이다.
+import { asIs } from "./yearwords";
 import { toIso as iso } from "../calc/util";
 import type { JournalLine } from "../calc/journal";
 import { opProfitCogs, plValue } from "../calc/profit";
@@ -7,7 +8,7 @@ import type { ArticleRef } from "./lawcheck";
 import type { Statements } from "./statements";
 import { groupOf } from "./classify";
 import { inAny, isCode, LOANS } from "../calc/accounts";
-import { corpLocalRate, corpTax, localTax, payWon, progressive, rule } from "./rules";
+import { carDepCap, corpLocalRate, corpTax, localTax, payWon, progressive, rule } from "./rules";
 import { bookedDepreciation, monthsIn, straightIn, type DepChoice, type DepSource } from "./fixedassets";
 import { cogsHow, sgaHow, type Remaining } from "./remaining";
 import { cnt, eokExact, pctT, wonT } from "../calc/money";
@@ -52,8 +53,10 @@ export interface CarInfo {
   dep: number | null;
   /** 차마다 올해 가진 달 수(모르면 빈 배열 → 1대 12달로 봄). */
   months: number[];
+  /** months 와 같은 차례의 산 날(YYYYMMDD). 한도가 산 날로 갈린다(rules.ts carDepCap). 없으면 2027년 앞에 산 차로 봄. */
+  acquired?: string[];
   /** 차마다 한 해 감가상각비와 올해 가진 달 수(대장·장부에서 차를 하나씩 알 때). 있으면 한도를 1대마다 본다(코덱스 검토 M04). */
-  perCar?: { dep: number; months: number }[];
+  perCar?: { dep: number; months: number; acquired?: string }[];
   kind?: "승용차" | "승용차 아님" | null;
   /** 운행기록부를 쓰는가. */
   log?: "예" | "아니오" | null;
@@ -203,7 +206,7 @@ function depAdjustment(st: Statements, assets: DepAsset[], scope: Scope): Adjust
     // 취득가를 모르는 자산(작년 전에 산 자산을 누계액으로만 본 것)은 한도를 셀 수 없어 장부 그대로 둔다.
     const lim = x.cost > 0 && x.life > 0 ? straightIn(x.cost, x.life, x.acquired, st.year, x.before) : x.annual;
     book += x.annual * part; tax += Math.min(x.annual, lim) * part;
-    rows.push(`${x.name} ${wonT(x.annual)} · 한도 ${wonT(lim)}${x.cost > 0 ? `(취득가 ${wonT(x.cost)} ÷ ${x.life}년)` : "(취득가 모름 → 장부 그대로)"}`);
+    rows.push(`${asIs(x.name)} ${wonT(x.annual)} · 한도 ${wonT(lim)}${x.cost > 0 ? `(취득가 ${wonT(x.cost)} ÷ ${x.life}년)` : "(취득가 모름 → 장부 그대로)"}`);
   }
   const b = Math.round(book), t = Math.round(tax), add = b - t;
   return {
@@ -233,7 +236,7 @@ function badDebtAdjustment(d: { set: number; allowance: number; limit: number },
 /** 승용차 해마다 남은 금액. 한도와 넘은 몫·돌아오는 몫은 차마다(법인세법 27조의2: 1대마다) 세고 해마다 합친다.
  *  올해 줄은 이 계산(now), 앞 해는 대장으로 센 것, 뒤 해는 지금 차가 그대로일 때 예상. 올해 남은 금액이 대장 계산과 다르면 차마다 남은 몫의 비율로 나눠 이어 간다. */
 function carYears(assets: CarAsset[], year: number, now: { book: number; limit: number; add: number; use: number; open: number } | null): CarryYear[] {
-  const cap = (y: number) => rule<number>("승용차감가상각한도", Math.min(y, year)).value;   // 뒤 해 한도는 올해 값으로 봄
+  const cap = (a: CarAsset, y: number) => carDepCap(a.acquired, Math.min(y, year));   // 뒤 해 한도는 올해 값으로 봄
   const cars = assets.map((a) => ({ a, start: Number(a.acquired.slice(0, 4)), done: 0, close: 0 }));
   const first = Math.min(...cars.map((c) => c.start));
   const out: CarryYear[] = [];
@@ -244,7 +247,7 @@ function carYears(assets: CarAsset[], year: number, now: { book: number; limit: 
       const m = monthsIn(c.a.acquired, y);
       const dep = straightIn(c.a.cost, c.a.life, c.a.acquired, y, c.done);
       c.done += dep;
-      const lim = cap(y) * (dep > 0 ? m : 12) / 12;   // 상각이 끝난 뒤에도 그 차 한도만큼 해마다 돌아온다
+      const lim = cap(c.a, y) * (dep > 0 ? m : 12) / 12;   // 상각이 끝난 뒤에도 그 차 한도만큼 해마다 돌아온다
       const over = Math.max(0, Math.round(dep - lim));
       const back = over ? 0 : Math.min(c.close, Math.round(lim - dep));
       c.close += over - back;
@@ -267,13 +270,18 @@ function carYears(assets: CarAsset[], year: number, now: { book: number; limit: 
 
 function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefined, scope: Scope): Adjustment {
   const { sum: carSum, lines: car } = yearCost((l) => isCode(l.account, "vehicleCost"));
-  const depCap = rule<number>("승용차감가상각한도", st.year).value, costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
+  // 한도는 차마다 산 날로 정한다(2027년부터 산 차는 더 작음).
+  const capOf = (acquired?: string) => carDepCap(acquired ?? null, st.year);
+  const cars = c?.perCar?.length ? c.perCar : (c?.months.length ? c.months : [12]).map((m, i) => ({ months: m, acquired: c?.acquired?.[i] }));
+  const capText = [...new Set(cars.map((x) => capOf(x.acquired)))].map((x) => wonT(x)).join("·");
+  const hasNew = cars.some((x) => capOf(x.acquired) !== capOf());
+  const costCap = rule<number>("승용차비용한도_기록없음", st.year).value;
   const base = {
-    id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${wonT(depCap)}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${wonT(costCap)}까지만 비용입니다.`,
+    id: "car", name: "업무용 승용차 비용 한도", plain: `승용차는 감가상각비가 1대 연 ${capText}까지만 비용이고, 운행기록부가 없으면 차 비용이 1대 연 ${wonT(costCap)}까지만 비용입니다.`,
     ref: { law: "법인세법", jo: 27, sub: 2 } as ArticleRef, lines: car.map((l) => taxLineRef(l, plValue(l))).sort(byAmount),
   };
   const sideOf = (book: number | null, tax: number | null, diff: number | null, cost: number | null, costTax: number | null, costDiff: number | null, carry?: Carry): SideRow[] => [
-    { key: "car-dep", name: "업무용 승용차 감가상각비", plain: `1대 연 ${wonT(depCap)}까지만 올해 비용, 넘은 몫은 뒤 해로`, book, tax, diff, nature: "다음 해로 넘어감", ...(carry ? { carry } : {}) },
+    { key: "car-dep", name: "업무용 승용차 감가상각비", plain: `1대 연 ${capText}까지만 올해 비용, 넘은 몫은 뒤 해로`, book, tax, diff, nature: "다음 해로 넘어감", ...(carry ? { carry } : {}) },
     { key: "car-cost", name: "업무용 승용차 차 비용 전체(감가상각비 포함)", plain: "운행기록부가 있으면 전부, 없으면 감가상각비까지 합친 차 비용이 1대 연 한도까지 인정", book: cost, tax: costTax, diff: costDiff, nature: "올해로 끝" },
   ];
   const ask = (why: string): Adjustment => ({ ...base, amount: null, include: false, status: "확인 필요", why, side: sideOf(null, null, null, null, null, null) });
@@ -287,7 +295,7 @@ function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefine
   const sure = !!c.kind && !!c.log;
   const part = scope.yearEnd ? 1 : 1 / annualFactor(st);
   const months = c.months.length ? c.months : [12];
-  const depLimit = months.reduce((n, m) => n + depCap * m / 12, 0) * part;
+  const depLimit = cars.reduce((n, x) => n + capOf(x.acquired) * x.months / 12, 0) * part;
   const costLimit = months.reduce((n, m) => n + costCap * m / 12, 0) * part;
   const dep = c.dep * part;
   const cost = carSum + dep;
@@ -296,7 +304,7 @@ function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefine
   const bizDep = dep * ratio;
   // 한도는 1대마다(법인세법 27조의2): 차별 목록이 있으면 차마다 넘은 몫만 더한다. 없으면(직접 입력·묶음) 합계로 본다.
   const per = c.perCar?.length ? c.perCar : null;
-  const over = per ? Math.max(0, Math.round(per.reduce((n, x) => n + Math.max(0, x.dep * part * ratio - depCap * x.months / 12 * part), 0)))
+  const over = per ? Math.max(0, Math.round(per.reduce((n, x) => n + Math.max(0, x.dep * part * ratio - capOf(x.acquired) * x.months / 12 * part), 0)))
     : Math.max(0, Math.round(bizDep - depLimit));
   // 작년까지 넘어온 감가상각비: 작년 신고서 값이 먼저, 없으면 고정자산관리대장·장부의 차로 센다(취득한 해부터 해마다 한도 넘은 몫).
   const assets = c.assets?.filter((x) => x.cost > 0 && x.life > 0 && /^\d{8}$/.test(x.acquired)) ?? [];
@@ -311,9 +319,10 @@ function carAdjustment(st: Statements, yearCost: YearCost, c: CarInfo | undefine
   const amount = nonBiz + over - back;
   const when = scope.yearEnd ? "한 해" : `1~${st.months}월(한 해의 ${pctT(part)})`;
   const parts = [
-    per ? `${when} 차마다 감가상각비 − 한도(대당 ${wonT(depCap)} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}) · 차마다 상각비와 보유 월: ${per.map((x) => `${wonT(x.dep * part)}(${cnt(x.months)}달)`).join(", ")} · 넘은분 합 ${wonT(over)}`
-      : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${wonT(depCap)} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
+    per ? `${when} 차마다 감가상각비 − 한도(대당 ${capText} × 보유 월/12${scope.yearEnd ? "" : " × 지난 기간"}) · 차마다 상각비와 보유 월: ${per.map((x) => `${wonT(x.dep * part)}(${cnt(x.months)}달)`).join(", ")} · 넘은분 합 ${wonT(over)}`
+      : `${when} 차 감가상각비 ${wonT(dep)} − 한도 ${wonT(depLimit)}(대당 ${capText} × 보유 월 ${months.join("·")}/12${scope.yearEnd ? "" : " × 지난 기간"}) = 넘은분 ${wonT(over)}`,
     log === "아니오" ? `운행기록부가 없어 차 비용 ${wonT(cost)}(차량유지비 + 감가상각비) 중 ${wonT(costLimit)}까지만 업무용 → ${wonT(nonBiz)}을 더함` : "운행기록부가 있어 차 비용은 모두 업무용으로 봄",
+    hasNew ? "2027년부터 산 차는 한도가 줄었고(법인세법 27조의2), 전기·수소차면 10,000,000원이라 세무사 확인 필요" : "",
     back ? `한도가 남아 작년에 넘어온 감가상각비 ${wonT(back)}을 비용으로 돌림` : "",
     carryIn ? `작년까지 넘어온 감가상각비 ${wonT(carryIn)}(${openFrom})` : "",
     !c.kind ? `승용차인지 답이 없어 ${pr ? "작년 신고서에 승용차 감가상각 한도 초과가 있어 승용차로 봄" : "승용차로 봄"}` : "",

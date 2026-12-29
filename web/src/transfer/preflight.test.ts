@@ -3,7 +3,8 @@ import { memoryBackend } from "../localstore";
 import { makePayoutChecks } from "../payouts/checks";
 import { readWorkbook } from "../upload/xlsx";
 import { payoutsOn } from "./build";
-import { addLog, readLog, repeats } from "./history";
+import { addLog, notMade, readLog, repeats } from "./history";
+import { makeSplitBook } from "./splits";
 import { mountTransfer } from "./ui";
 
 const date = "20261204", at = "2026-12-01T12:00:00.000Z";
@@ -17,7 +18,10 @@ const partsFor = (amounts: number[]) => ({
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 // 실제 생성된 엑셀을 메모리에서만 읽는다. 브라우저의 다운로드와 계좌 서버는 가짜다.
-async function screen(amounts: number[], broken = false) {
+type Acc = import("./book").AccountsFile;
+const accounts = (number = "0".repeat(12)): Acc => ({ version: 1, accounts: [{ id: "a", code: "101", name: "가상", bank: "신한", number, holder: "", main: true, updatedAt: at }] });
+/** cloud: 만들기 직전 클라우드 값을 합치는 흉내(false = 못 받음). book: 계좌 서버의 지금 목록. */
+async function screen(amounts: number[], broken = false, o: { cloud?: (b: ReturnType<typeof memoryBackend>) => Promise<boolean>; book?: () => Acc; today?: () => string; push?: () => Promise<boolean>; readOnly?: () => boolean; load?: () => Promise<Acc> } = {}) {
   const backend = memoryBackend(), other = makePayoutChecks(backend);
   const checks = makePayoutChecks({ get: async k => {
     if (broken) throw new Error("읽기 실패");
@@ -33,17 +37,18 @@ async function screen(amounts: number[], broken = false) {
   const blobs: Blob[] = [];
   vi.spyOn(URL, "createObjectURL").mockImplementation(blob => { blobs.push(blob as Blob); return "blob:test"; });
   vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: () => date, accounts: {
-    load: async () => ({ version: 1, accounts: [{ id: "a", code: "101", name: "가상", bank: "신한", number: "0".repeat(12), holder: "", main: true, updatedAt: at }] }),
+  const ui = mountTransfer(el as unknown as HTMLElement, { backend, checks, today: o.today ?? (() => date), ...(o.push ? { push: o.push } : {}), ...(o.readOnly ? { readOnly: o.readOnly } : {}), latest: async () => { const ok = await (o.cloud?.(backend) ?? true); if (ok) { await checks.reload(); await ui.reloadLog(); await ui.reloadSplits(); } return ok; }, accounts: {
+    load: o.load ?? (async () => o.book?.() ?? accounts()),
     current: () => ({ version: 1, accounts: [] }),
     save: async () => { throw Error("계좌 저장 안 함"); },
   } });
   const parts = partsFor(amounts);
   ui.show({ wehago_plan_detail: { label: "가상", parts } });
   await vi.waitFor(() => expect(el.innerHTML).toContain('id="pay-make"'));
-  return { el, backend, other, checks, blobs, picks: payoutsOn(parts, date).picks,
+  return { el, ui, parts, backend, other, checks, blobs, picks: payoutsOn(parts, date).picks,
     recover: () => { broken = false; },
     make: () => events.get("click")!({ target: { closest: () => ({ id: "pay-make" }) } }),
+    pick: (v: string) => events.get("change")!({ target: { id: "pay-date", value: v, dataset: {}, hasAttribute: () => false } }),
     check: (id: string, checked: boolean) => events.get("change")!({ target: { checked, dataset: { pick: id }, hasAttribute: () => false } }),
   };
 }
@@ -122,4 +127,273 @@ it("재확인하는 사이에 선택이 또 바뀌면 다시 보류", async () =
   await x.make();
   expect(x.blobs).toHaveLength(0);
   expect(x.el.innerHTML).toMatch(/추가.*가상.*1,000.*3,000/);
+});
+
+// 다른 PC가 만든 기록·계좌(2026-12-29 문제 분석 2-1·2-2): 만들기 직전에 클라우드의 지금 값으로 다시 확인한다.
+it("다른 PC에서 이미 만든 파일에 있는 지급이면 알리고 보류, 다시 누르면 만든다", async () => {
+  const made = payoutsOn(partsFor([1000]), date).picks.map(p => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount }));
+  const x = await screen([1000, 2000], false, { cloud: async b => { await addLog(b, { file: "다른PC.xlsx", madeAt: "2026-12-03T01:00:00.000Z", payDate: date, items: made }); return true; } });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*가상.*1,000원/);
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("다른 PC에서 계좌를 고쳤으면 알리고 보류, 다시 누르면 고친 계좌로 만든다", async () => {
+  let book = accounts();
+  const x = await screen([1000], false, { book: () => book });
+  book = accounts("1".repeat(8) + "2345");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/계좌가 바뀜.*가상.*끝 2345/);
+  await x.make();
+  const rows = await readWorkbook(await x.blobs[0]!.arrayBuffer(), "test.xlsx");
+  expect(rows[0]![1]![1]).toBe("1".repeat(8) + "2345");
+});
+it("클라우드 기록을 받지 못하면 알리고 보류, 그래도 만들겠다고 다시 누르면 만든다", async () => {
+  const x = await screen([1000], false, { cloud: async () => false });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("다른 PC에서 만든 기록을 받지 못했습니다");
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("계좌를 다시 받지 못하면 옛 계좌로 만들지 않는다", async () => {
+  let fail = false;
+  const x = await screen([1000], false, { book: () => { if (fail) throw new Error("끊김"); return accounts(); } });
+  fail = true;
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("거래처 계좌를 다시 받지 못해 파일을 만들지 않았습니다");
+});
+it("바뀐 것이 없으면 한 번에 만든다", async () => {
+  const x = await screen([1000]);
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+
+it("직접 고르지 않은 지급일은 날이 바뀌면 다음 출금일로, 고른 지급일은 그대로 둔다", async () => {
+  let day = date;
+  const x = await screen([1000], false, { today: () => day });
+  day = "20261207";
+  x.ui.show({ wehago_plan_detail: { label: "가상", parts: x.parts } });
+  expect(x.el.innerHTML).toContain('id="pay-date" value="2026-12-11"');
+  await x.pick("2026-12-04");
+  day = "20261214";
+  x.ui.show({ wehago_plan_detail: { label: "가상", parts: x.parts } });
+  expect(x.el.innerHTML).toContain('id="pay-date" value="2026-12-04"');
+});
+
+it("만든 파일에 없는 지급 수: 나중에 더해졌거나 금액이 바뀐 것만, 계좌가 없어 못 넣는 것과 안 낼 것은 뺀다", async () => {
+  const x = await screen([1000, 2000]);
+  await x.check(x.picks[0].id, false);
+  await x.make();
+  expect(x.ui.left(date)).toBe(0);
+  await x.check(x.picks[0].id, true);
+  expect(x.ui.left(date)).toBe(1);
+  x.ui.show({ wehago_plan_detail: { label: "가상", parts: partsFor([1000, 2500]) } });
+  expect(x.ui.left(date)).toBe(2);
+});
+it("지난 이체 파일을 펼치면 거래처와 금액이 보인다", async () => {
+  const x = await screen([1000]);
+  await x.make();
+  expect(x.el.innerHTML).toMatch(/<details[^>]*>\s*<summary>[^<]*1건[\s\S]*가상<\/td><td class="n">1,000/);
+});
+
+// 네 영역 검토(2026-12-29)에서 나온 것: 알리지 않은 변경으로 파일이 만들어지는 길.
+const items = (amount: number) => payoutsOn(partsFor([amount]), date).picks.map(p => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount }));
+const entry = (file: string, amount: number, madeAt = new Date().toISOString()) => ({ file, madeAt, payDate: date, items: items(amount) });
+it("다른 금액으로 이미 표시된 전표를 다른 PC가 지금 금액으로 만들었으면 보류한다", async () => {
+  const x = await screen([2000], false, { cloud: async b => { await addLog(b, entry("다른PC.xlsx", 2000, "2026-12-03T01:00:00.000Z")); return true; } });
+  await addLog(x.backend, entry("앞.xlsx", 1000, "2026-12-02T01:00:00.000Z"));
+  await x.ui.reloadLog();
+  expect(x.el.innerHTML).toContain("같은 전표가 1,000원으로 있습니다");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*2,000원/);
+});
+it("계좌 받기에 실패해도 그 전에 받은 다른 PC 기록은 그때 알린다", async () => {
+  let fail = false;
+  const x = await screen([1000], false, { cloud: async b => { await addLog(b, entry("다른PC.xlsx", 1000)); return true; }, book: () => { if (fail) throw new Error("끊김"); return accounts(); } });
+  fail = true;
+  await x.make();
+  expect(x.el.innerHTML).toMatch(/계좌를 다시 받지 못해.*이미 만든 파일에 있음.*1,000원/);
+});
+it("나누기와 계좌가 함께 바뀌면 계좌가 바뀐 것도 알린다", async () => {
+  let book = accounts();
+  const x = await screen([1000], false, { book: () => book, cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 400 }, { id: "a", amount: 600 }]); return true; } });
+  book = accounts("1".repeat(8) + "2345");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/나눠 보내기 설정을 다시 불러왔습니다/);
+  expect(x.el.innerHTML).toMatch(/계좌가 바뀜.*가상.*끝 2345/);
+  expect(x.el.innerHTML).not.toContain("..");
+});
+it("방금 만든 파일과 같은 지급이면 바로 또 만들지 않고 한 번 확인받는다", async () => {
+  const x = await screen([1000]);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*1,000원/);
+  await x.make();
+  expect(x.blobs).toHaveLength(2);
+});
+it("만들고 나면 기록을 바로 클라우드에 올리고, 못 올리면 알린다", async () => {
+  let n = 0;
+  const x = await screen([1000], false, { push: async () => { n++; return false; } });
+  await x.make();
+  expect(n).toBe(1);
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+});
+/** 파일 이름에 초까지 들어가므로 두 파일을 다른 시각에 만든다. */
+const clockAt = (hms: string) => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ["setTimeout", "Date"], now: new Date(`2026-12-04T${hms}Z`) }); };
+it("먼저 만든 파일이 늦게 올라가도, 나중 파일을 못 올렸다는 알림은 남는다", async () => {
+  const done: ((ok: boolean) => void)[] = [];
+  const x = await screen([1000], false, { push: () => new Promise<boolean>((r) => { done.push(r); }) });
+  const names = async () => (await readLog(x.backend)).map((e) => e.file);
+  clockAt("01:00:01"); await x.make();
+  clockAt("01:00:09"); await x.make(); await x.make();
+  const [a, b] = (await names()).sort();
+  expect(a).not.toBe(b);
+  const warned = () => /role="alert">.*클라우드에 올리지 못했습니다/.exec(x.el.innerHTML)?.[0] ?? "";
+  done[1]!(false);
+  await vi.waitFor(() => expect(warned()).toContain(b!));
+  done[0]!(true);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  expect(warned()).toContain(b!);
+  expect(warned()).not.toContain(a!);
+  x.ui.pushed((await readLog(x.backend)).filter((e) => e.file === a));
+  expect(warned()).toContain(b!);
+  x.ui.pushed(await readLog(x.backend));
+  expect(warned()).toBe("");
+});
+it("두 파일을 모두 못 올렸으면 둘 다 알리고, 올라간 것부터 뺀다", async () => {
+  const x = await screen([1000], false, { push: async () => false });
+  clockAt("01:00:01"); await x.make();
+  clockAt("01:00:09"); await x.make(); await x.make();
+  const log = await readLog(x.backend), [a, b] = log.map((e) => e.file).sort();
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain(`${a}, ${b} 파일을 만든 기록`));
+  x.ui.pushed(log.filter((e) => e.file === b));
+  expect(x.el.innerHTML).toContain(`${a} 파일을 만든 기록`);
+});
+it("읽기 전용 보기에서는 기록이 남지 않으므로 만들지 않는다", async () => {
+  const x = await screen([1000], false, { readOnly: () => true });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("읽기 전용 보기");
+});
+it("확인하는 동안에는 단추가 꺼지고, 끝나면 다시 켜진다", async () => {
+  let go = (_: boolean) => {};
+  const x = await screen([1000], false, { cloud: () => new Promise<boolean>(r => { go = r; }) });
+  const run = x.make();
+  expect(x.el.innerHTML).toMatch(/id="pay-make" disabled/);
+  await vi.waitFor(() => go(false));
+  await run;
+  expect(x.el.innerHTML).not.toMatch(/id="pay-make" disabled/);
+});
+it("나눈 합계가 어긋나거나 기본 계좌가 없어 못 넣은 지급도 남은 지급으로 센다", async () => {
+  const book: Acc = { version: 1, accounts: [...accounts().accounts.map(a => ({ ...a, main: false })), { ...accounts("3".repeat(12)).accounts[0]!, id: "b", main: false }] };
+  const x = await screen([1000], false, { book: () => book });
+  expect(x.ui.left(date)).toBe(1);
+});
+
+// 고친 뒤 다시 검토(2026-12-29)에서 나온 것.
+it("기본 계좌가 없어 막혀 있던 거래처를 다른 PC가 넣을 수 있게 했으면 알리고 보류한다", async () => {
+  const two = (main: string): Acc => ({ version: 1, accounts: ["a", "b"].map((id, i) => ({ ...accounts(`${i}`.repeat(8) + "2345").accounts[0]!, id, main: id === main })) });
+  let book = two("");
+  const x = await screen([1000], false, { book: () => book });
+  book = two("b");
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이제 파일에 넣음 · 가상 .*끝 2345/);
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("만든 기록을 저장하지 못하면 파일도 만들지 않는다(다시 누를 때 또 만들어지지 않게)", async () => {
+  const x = await screen([1000]);
+  const set = x.backend.set;
+  x.backend.set = async (k, v) => { if (k === "transferLog") throw new Error("저장 공간 없음"); return set(k, v); };
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toContain("이체 파일 기록을 저장하지 못해 파일을 만들지 않았습니다");
+  x.backend.set = set;
+  await x.make();
+  expect(x.blobs).toHaveLength(1);
+});
+it("계좌를 다시 받는 사이 다른 탭이 만든 기록도 확인한다", async () => {
+  let add: (() => Promise<void>) | null = null;
+  const x = await screen([1000], false, { load: async () => { const f = add; add = null; await f?.(); return accounts(); } });
+  add = () => addLog(x.backend, entry("다른탭.xlsx", 1000));
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이미 만든 파일에 있음.*1,000원/);
+});
+it("구분되지 않는 같은 지급 두 건 가운데 한 건만 만들었으면 한 건이 남는다", async () => {
+  const x = await screen([1000, 1000]);
+  await x.check(x.picks[0].id, false);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(1);
+  await x.check(x.picks[0].id, true);
+  expect(x.ui.left(date)).toBe(1);
+  await x.make(); await x.make();
+  expect(x.blobs).toHaveLength(2);
+  expect(x.ui.left(date)).toBe(0);
+});
+// 고친 부분만 다시 검토(2026-12-29)에서 나온 것.
+it("다른 PC가 나누기를 정해 막혀 있던 거래처가 들어가도 이름과 계좌를 알린다", async () => {
+  const two: Acc = { version: 1, accounts: ["a", "b"].map((id, i) => ({ ...accounts(`${i}`.repeat(8) + "2345").accounts[0]!, id, main: false })) };
+  const x = await screen([1000], false, { book: () => two, cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 400 }, { id: "b", amount: 600 }]); return true; } });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/이제 파일에 넣음 · 가상 .*끝 2345/);
+});
+it("한 건이던 지급이 둘로 늘었을 때 첫 줄을 다시 만들면 둘째 줄이 남는다", async () => {
+  const one = await screen([1000]);
+  await one.make();
+  const log = [{ madeAt: new Date().toISOString(), payDate: date, file: "a.xlsx", items: [one.picks[0], (await screen([1000, 1000])).picks[0]].map(p => ({ sig: p.sig, tradeName: "가상", amount: 1000 })) }];
+  expect(log[0]!.items[0]!.sig).not.toBe(log[0]!.items[1]!.sig);
+  expect(notMade(log, (await screen([1000, 1000])).picks, new Date().toISOString(), date)).toBe(1);
+});
+it("들어 있던 거래처가 다른 PC의 나누기로 막히면 빠지는 거래처를 알린다", async () => {
+  const x = await screen([1000], false, { cloud: async b => { await makeSplitBook(b, () => date).put(date, "101", [{ id: "a", amount: 100 }, { id: "b", amount: 200 }]); return true; } });
+  await x.make();
+  expect(x.blobs).toHaveLength(0);
+  expect(x.el.innerHTML).toMatch(/파일에서 빠짐 · 가상/);
+});
+it("자금항목이나 지급일만 다른 같은 금액의 지급은 기록 한 건으로 함께 만든 것이 되지 않는다", () => {
+  const row = (item: string, day = "04") => ({ da_fplan: day, yn_inout: "지급", cd_fitem: item, cd_trade: "101", nm_trade: "가상", mn_fplan: "1000", rmk_fplan: "매입 - 0000000101-2026110101-[지급예정일:2026.12.04]" });
+  const picks = (...rows: ReturnType<typeof row>[]) => payoutsOn({ "date=202612": { at, rows } }, date).picks;
+  const now = new Date().toISOString(), one = picks(row("F1")), both = picks(row("F1"), row("F2"));
+  const made = (p: typeof one, payDate = date) => ({ madeAt: now, payDate, file: `${payDate}${p.length}.xlsx`, items: p.map(x => ({ sig: x.sig, tradeName: "가상", amount: 1000 })) });
+  expect(notMade([made(one)], both, now, date)).toBe(1);
+  expect(notMade([made(both)], both, now, date)).toBe(0);
+  expect(notMade([made(one), made([both[0]!])], both, now, date)).toBe(1);   // F1 을 두 번 만들었다
+  expect(notMade([made(one, "20261127")], one, now, date)).toBe(1);   // 다른 지급일의 파일
+  expect(repeats([made(one, "20261127")], [{ picks: one }], now)).toHaveLength(1);   // 날짜만 옮긴 것일 수 있어 만들 때 알린다
+});
+it("올리지 못했다는 알림은 그 기록이 올라갔을 때만 지우고, 이미 올라갔으면 띄우지 않는다", async () => {
+  let done = (_: boolean) => {};
+  const x = await screen([1000], false, { push: () => new Promise<boolean>(r => { done = r; }) });
+  await x.make();
+  const log = await readLog(x.backend);
+  x.ui.pushed([]);
+  done(false);
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+  x.ui.pushed([]);
+  expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
+  x.ui.pushed(log);
+  expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
+  const y = await screen([1000], false, { push: () => new Promise<boolean>(r => { done = r; }) });
+  await y.make();
+  y.ui.pushed(await readLog(y.backend));
+  done(false); for (let i = 0; i < 20; i++) await Promise.resolve();
+  expect(y.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
+});
+it("올리지 못했다는 알림은 다른 것을 눌러도 남고, 클라우드에 올라가면 사라진다", async () => {
+  const x = await screen([1000], false, { push: async () => false });
+  await x.make();
+  await vi.waitFor(() => expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다"));
+  await x.pick("2026-12-11");
+  expect(x.el.innerHTML).toContain("클라우드에 올리지 못했습니다");
+  x.ui.pushed(await readLog(x.backend));
+  expect(x.el.innerHTML).not.toContain("클라우드에 올리지 못했습니다");
 });

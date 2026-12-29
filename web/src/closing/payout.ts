@@ -4,11 +4,12 @@
 //  급여: B 가 회사 비용이 되어 법인세가 없음 → 회사 급여를 받는 주주에게만 줌 → 근로소득세(근로소득공제·근로소득세액공제)와 건강보험료(회사·본인).
 // 간이 계산: 본인 기본공제만, 국민연금·고용보험·다른 공제는 넣지 않음. 세무사 확인 필요 어림값.
 import { progressive, rule, taxCut, type RuleKey } from "./rules";
-import { LAW_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, DIV_STEP, type Law, type Shareholder } from "./dividend";
+import { HOLDER_KEYS, healthExtra, healthFor, lawFor, personIncomeTax, withLocal, wageDeduction, byYear, DIV_STEP, type Law, type Shareholder } from "./dividend";
 import { pctT, wonT } from "../calc/money";
 
 export interface PayoutInput {
-  year: number; shareholders: Shareholder[];
+  /** 결산하는 해(법인세). */
+  year: number; /** 지급하는 해(주주 소득세·건강보험료, dividendPayYear). */ payYear: number; shareholders: Shareholder[];
   /** 법인세 과세표준(연말 어림). 급여로 주면 이만큼에서 줄어든다. */
   corpBase: number;
   /** 견줄 배당 총액(실제로 할 현금배당, 비우면 권장액). */
@@ -51,12 +52,12 @@ const STEP = DIV_STEP;
 /** 근로소득세액공제(소득세법 59조): 근로소득 산출세액 130만 원까지 55%, 넘는 몫 30%, 총급여별 한도. */
 /** 근로소득세액공제 표(소득세법 제59조): 산출세액 기준선·공제율, 총급여 구간별 한도 [구간 상한, 시작 한도, 줄이는 비율, 최소 한도]. 조문 대조는 tablelaw.ts. */
 /** 해별 근로소득세액공제 표. 해마다 세법 기준표(rules.ts 근로소득세액공제)의 해와 같이 더한다(연도 넘어갈 때 점검 #27). */
-export const WAGE_CREDIT_YEARS: Record<number, { split: number; low: number; base: number; high: number; caps: readonly [number, number, number, number][] }> = {
-  2026: {
-    split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
-    caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]],
-  },
+const WAGE_CREDIT_2026: { split: number; low: number; base: number; high: number; caps: readonly [number, number, number, number][] } = {
+  split: 1_300_000, low: 0.55, base: 715_000, high: 0.3,
+  caps: [[33_000_000, 740_000, 0, 740_000], [70_000_000, 740_000, 0.008, 660_000], [120_000_000, 660_000, 0.5, 500_000], [Infinity, 500_000, 0.5, 200_000]],
 };
+/** 2027년: 소득세법 제22151호(2026-12-22 공포)에 59조 개정 없음. */
+export const WAGE_CREDIT_YEARS: Record<number, typeof WAGE_CREDIT_2026> = { 2026: WAGE_CREDIT_2026, 2027: WAGE_CREDIT_2026 };
 export function wageCredit(gross: number, wageTax: number, year: number): number {
   const t = byYear(WAGE_CREDIT_YEARS, year);
   const c = wageTax <= t.split ? wageTax * t.low : t.base + (wageTax - t.split) * t.high;
@@ -77,9 +78,9 @@ export function personTotalTax(law: Law, s: { wage: number; otherIncome: number;
 }
 
 export function payoutCompare(input: PayoutInput): PayoutCompare {
-  const { year } = input;
-  const law = lawFor(year);
-  const hl = healthFor(year);
+  const { year, payYear } = input;
+  const law = lawFor(payYear);
+  const hl = healthFor(payYear);
   const health = hl.rate; // 건강보험료율 × (1 + 장기요양 비율), 회사·본인 합(dividend.ts healthFor 한 벌)
   const half = health / 2;
   const none = (headline: string, why: string[], todo: string[] = []): PayoutCompare =>
@@ -144,9 +145,9 @@ export function payoutCompare(input: PayoutInput): PayoutCompare {
     "법인세는 감면·공제와 최저한세를 반영하지 않고 세율 구간만으로 셌습니다.",
     "회사 급여를 받지 않는 주주의 건강보험료(지역가입자·피부양자 자격)는 반영하지 않았습니다.",
   ];
-  const keys: RuleKey[] = [...LAW_KEYS, "법인세율", "근로소득공제", "근로소득세액공제", "건강보험료율", "장기요양보험료비율", "보수외소득기준"];
+  const keys: RuleKey[] = [...HOLDER_KEYS, "법인세율"];
   for (const k of keys) {
-    const r = rule(k, year);
+    const r = rule(k, k === "법인세율" ? year : payYear);
     if (r.status === "확인 필요") assumptions.push(`${k}: ${r.note}`);
   }
   assumptions.push("모든 숫자는 세무사 확인이 필요한 추정값입니다.");

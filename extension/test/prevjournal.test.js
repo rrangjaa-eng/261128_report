@@ -46,6 +46,9 @@ describe("작년 분개장 다시 받을지", () => {
   it("30일이 지났으면 받는다(금액이 안 바뀌는 수정 대비)", () => {
     expect(decidePrevJournal({ stored: { ...stored, at: "2026-10-30T00:00:00Z" }, tb: tbOk, prevYear: 2025, now })).toMatchObject({ reuse: false, why: "받은 지 30일이 지남" });
   });
+  it("그 줄 「받기」를 직접 눌렀으면 그대로여도 새로 받는다(금액이 같은 전표 고침까지)", () => {
+    expect(decidePrevJournal({ stored, tb: tbOk, prevYear: 2025, now, asked: true })).toEqual({ reuse: false, why: "「받기」를 직접 눌러 새로 받음" });
+  });
   it("다른 해 것이면 받는다", () => {
     expect(decidePrevJournal({ stored: { ...stored, info: { ...stored.info, 지문기준일: "2024-12-31" } }, tb: tbOk, prevYear: 2025, now }).reuse).toBe(false);
   });

@@ -61,7 +61,7 @@ export function renderSurplus(m: ClosingModel): string {
   const vouchers = cur.vouchers.length ? `<details class="lines" data-key="surplus-vouchers"><summary>근거 전표 ${cnt(cur.vouchers.length)}행</summary><ul class="notes">${cur.vouchers.map((v) => `<li>${esc(day(v.date))} 전표 ${esc(v.voucher)} · ${esc(v.what)} ${wonT(v.amount, "모름")}</li>`).join("")}</ul></details>` : "";
   const todos = articleTodos(m.articleAnswers.rule, m.articleAnswers.cap);
   const wehagoHtml = closeChecksHtml(m.closeChecks);
-  const steps = closingSteps(y, m.cashDividend > 0);
+  const steps = closingSteps(y, m.cashDividend > 0, m.payYear);
   return `<h3 id="c-surplus">이익잉여금·배당 판단</h3>
 <p><b>${esc(a.head)}</b></p>
 <p class="meta">${say(a.timing)}</p>
@@ -77,7 +77,7 @@ ${facts ? `<h4 data-pg-with>근거: 판단 근거 표</h4><div class="tw"><table
 ${howTable([
   ["오늘 현금·예금", "장부 잔액"], ["− 확실한 출금", "다음 달 말까지", "자금 전망의 급여·카드·지급 예정·부가세 등"], ["− 최소 보유현금", "정한 값"], ["− 법인세·법인지방소득세", "배당 지급일까지 낼 것"],
   ["− 큰 지출, 퇴직금 유보", "정한 값"], ["− 만기 상환 예정 차입금", "있을 때만"], ["= 배당에 쓸 수 있는 현금", ""],
-  ["권장 금액", "셋 가운데 가장 작은 값(1,000,000원 단위)", `배당 한도, 배당에 쓸 현금, 세율 ${pctT(dividendLineRate(y))} 선`]])}` : ""}
+  ["권장 금액", "셋 가운데 가장 작은 값(1,000,000원 단위)", `배당 한도, 배당에 쓸 현금, 세율 ${pctT(dividendLineRate(m.payYear))} 선`]])}` : ""}
 <h4 data-pg-with>참고 자료</h4>
 <div class="tw"><table><thead><tr><th>항목</th><th>숫자</th><th>판단</th></tr></thead><tbody>${signals}</tbody></table></div>
 <h4 data-sec="처분계산서">근거: ${y}년 이익잉여금처분계산서(안)</h4>
@@ -90,7 +90,7 @@ ${wehagoHtml}
 <h4 data-sec="잉여금 할 일">할 일과 효과</h4>
 <ol class="notes">${todos.map((t) => `<li>${say(t)}</li>`).join("")}</ol>
 <p class="meta">${sayHtml(`<a href="#closing/vals/dv_big">배당 판단에 쓰는 값</a>${a.missing.length ? `\n가운데 꼭 넣을 값 ${cnt(a.missing.length)}개가 비어 있습니다.` : "은 「정한 값」에서 고칩니다."} 자본금·이익준비금·당기순이익·차입금 만기와 연장 여부·최소 보유현금은 장부와 자금 화면 값을 그대로 씁니다.`)}</p>
-<details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(y).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(y).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${say(g)}</td><td class="lbl">${say(w)}</td></tr>`).join("")}</tbody></table></div></details>
+<details class="lines" data-key="surplus-choices"><summary>처리 방법 ${cnt(surplusChoices(m.payYear).length)}가지(섞어서 쓸 수 있음)</summary><div class="tw"><table><thead><tr><th>방법</th><th>현금 잔액</th><th>장점</th><th>유의점</th></tr></thead><tbody>${surplusChoices(m.payYear).map(([k, c, g, w]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td>${esc(c)}</td><td class="lbl">${say(g)}</td><td class="lbl">${say(w)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-steps"><summary>결산 때 처리 순서 ${steps.length}단계</summary><ol class="notes">${steps.map(([w, t]) => `<li><b>${esc(w)}</b> · ${say(t)}</li>`).join("")}</ol></details>
 <details class="lines" data-key="surplus-articles"><summary>정관으로 본 처리 규칙 ${cnt(ARTICLE_RULES.length)}개(${ARTICLES_DATE} 시행 정관)</summary><div class="tw"><table><thead><tr><th>규칙</th><th>정관</th><th>용어 설명</th></tr></thead><tbody>${ARTICLE_RULES.map(([k, c, p]) => `<tr><td class="lbl"><b>${esc(k)}</b></td><td class="lbl"><span class="meta">${esc(c)}</span></td><td class="lbl">${say(p)}</td></tr>`).join("")}</tbody></table></div></details>
 <details class="lines" data-key="surplus-words"><summary>용어 설명 ${cnt(surplusWords(y).length)}개</summary><dl class="tax-words">${surplusWords(y).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${say(v)}</dd>`).join("")}</dl></details>

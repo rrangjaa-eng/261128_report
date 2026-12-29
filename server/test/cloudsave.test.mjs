@@ -378,3 +378,36 @@ describe("최신본 지문만 읽기", () => {
     expect((await read(async () => { throw new Error("x"); })).status).toBe(502);
   });
 });
+
+// 2026-12-29: 고친 값마다 이름을 꼬리표에 적어, 40건쯤 더 쌓이면 버킷이 저장을 거절(400)할 뻔했다. 꼬리표에는 건수가 늘지 않는 값만 적는다.
+describe("꼬리표 크기", () => {
+  /** 실제 버킷처럼 꼬리표가 8,192바이트를 넘으면 400. */
+  const strict = (g) => async (url, init) => {
+    if (url.includes("/upload/")) {
+      const m = JSON.parse(init.body.toString("utf8").split("\r\n\r\n")[1].split("\r\n--")[0]).metadata;
+      const n = Object.entries(m).reduce((a, [k, v]) => a + Buffer.byteLength(k) + Buffer.byteLength(v), 0);
+      if (n > 8192) return { ok: false, status: 400 };
+      g.last = n;
+    }
+    return g.fetchFn(url, init);
+  };
+  const edits = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`2027-01-04|week.pay.${i}|거래처 이름 ${i} 적요`, { v: `고친 글 ${i}` }]));
+  it("고친 값이 2,000건이어도 저장되고, 꼬리표 크기는 1건일 때와 거의 같다", async () => {
+    const g = fakeGcs(); let t = 0;
+    const save = makeCloudSave({ bucket: "b", token: async () => "T", fetchFn: strict(g), now: () => new Date(Date.UTC(2026, 11, 29, 1, 0, t++)) });
+    expect((await save(gz(backup({ reportEdits: edits(1) })))).saved).toBe(true);
+    const one = g.last;
+    expect(await save(gz(backup({ reportEdits: edits(2000) })))).toMatchObject({ status: 200, saved: true });
+    expect(g.last - one).toBeLessThan(10);
+  });
+  it("그래도 넘치면 요약부터 빼고 저장은 한다. 지문까지 빠지면 다음 저장은 본문을 읽어 합친다", async () => {
+    const { fitMeta, metaBytes, META_BYTES, needMerge } = await import("../cloudsave.mjs");
+    const base = { sha256: "x".repeat(64), syncSig: "s" };
+    expect(fitMeta({ ...base, has: "h", srcSig: "g" })).toEqual({ ...base, has: "h", srcSig: "g" });
+    expect(fitMeta({ ...base, has: "h".repeat(9000), srcSig: "g" })).toEqual({ ...base, srcSig: "g" });
+    expect(metaBytes(fitMeta({ ...base, has: "h".repeat(9000), srcSig: "가".repeat(4000) }))).toBeLessThan(META_BYTES);
+    const b = backup(), { createHash } = await import("node:crypto");
+    const sync = createHash("sha256").update(JSON.stringify([b.settings, b.reportEdits, b.checkFixes, b.transferLog, b.savedAt])).digest("hex");
+    expect(needMerge({ syncSig: sync, srcSig: null, srcAt: null }, b)).toBe(true);
+  });
+});

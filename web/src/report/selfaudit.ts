@@ -5,6 +5,7 @@ import { readLoanDue, readLoanState } from "../calc/loans";
 import type { ReportModel } from "./model";
 import { buildOwn } from "./fromCalc";
 import { inputsFromCaptures } from "../calc/fromCaptures";
+import { yearView } from "../calc/yearview";
 import { runIntegrity } from "../calc/integrity";
 import { buildClosing } from "../closing/build";
 import { taxForReport } from "../closing/schedule";
@@ -18,9 +19,9 @@ import { statementRows } from "../calc/statement";
 import { normalizeJournal } from "../calc/journal";
 import { renderOwn } from "./views";
 import { plRows, renderPl } from "./plSheet";
-import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, unlinkOtherMonth } from "./docs";
+import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, linkToOwn } from "./docs";
 import { checkBody } from "./checkSheet";
-import { chkRef, collectFigures } from "./format";
+import { chkRef, collectFigures, refsIn } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
 import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost, ledgerProfit } from "./derive";
 
@@ -51,7 +52,6 @@ export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | 
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
-const twoWeeksAgo = isoAddDays(T, -14);
 const ok = (table: string, rule: string, pass: boolean | null, detail = "") => R.push({ table, rule, status: pass === null ? "확인 못 함" : pass ? "통과" : "실패", detail });
 const S = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
 /** 원문 금액: 빈 칸은 0, 못 읽으면 NaN(점검이 「실패」로 잡는다). */
@@ -75,8 +75,11 @@ const own = buildOwn(all, T, { minCash, targets, fixes, corpTax, loanDue, loanSt
 // 월간(지난달) 보고는 사이트처럼 그 달의 해 팀 목표로. 1월에 작년 분개장이 없으면 null(자료 없음) → 월간 점검은 '확인 못 함' 한 줄.
 const mon = buildOwn(all, T, { minCash, targets, fixes, corpTax, loanDue, loanState, manualOut, outlooks, focus: "month", ...byYear });
 const m = own.model, mm = mon?.model ?? null;
+const twoWeeksAgo = isoAddDays(m.asOf, -14);   // 요청 판정(calc/requestjudge.ts)과 같이 장부 기준일부터. 오늘부터 세면 새해 첫 주에 맞는 목록을 틀렸다고 한다
 if (!mm) ok("대표 월간", "작년 분개장(지난달 자료)", null, "작년 분개장이 없어 월간 보고를 만들지 못함");
 const inp = inputsFromCaptures(all, fixes);
+/** 장부의 해: 화면이 고르는 해 그대로(calc/yearview.ts). 받은 전표의 첫 해로 정하면 다른 해 장부가 와도 「모두 장부의 해」가 늘 통과한다. 새해에 작년 장부로 보고를 만들 때 오늘의 해(Y)로 달을 찾으면 맞는 숫자를 틀렸다고 하므로, 장부의 달·날짜를 견주는 곳은 이 해를 쓴다. */
+const BY = yearView(all, T).book.year;
 const integ = runIntegrity(inp, T);
 // 배당 판단은 본인 확인표의 자금 전망을 받아야 나온다(main.ts pushForecast 와 같음).
 const closing = buildClosing(all, closingAns, T, { ...closingExt, minCash, forecast: closingForecast(m) })!;
@@ -193,13 +196,13 @@ const chain = (t: string, ms: any[], start: number | null, actual: boolean) => {
   ok(t, "음수·숫자 아닌 들고 남 없음", ms.every((f) => f.in >= 0 && f.out >= 0 && !bad(f.end)), "");
 };
 chain("대표 연간 / 올해 매월 자금(실제)", m.yearMonths, cashOpen, true);
-ok("대표 연간 / 올해 매월 자금(실제)", "1월 시작 = 초기이월 현금(101~103)", m.yearMonths[0]?.month === `${Y}-01`, `초기이월 ${amt(cashOpen)}`);
+ok("대표 연간 / 올해 매월 자금(실제)", "1월 시작 = 초기이월 현금(101~103)", m.yearMonths[0]?.month === `${BY}-01`, `초기이월 ${amt(cashOpen)}`);
 ok("대표 연간 / 올해 매월 자금(실제)", "마지막 달 말 = 오늘 계좌 합(기준일이 월말)", eq(m.yearMonths.at(-1)!.end, S(m.accounts.map((a) => a.balance))), `${amt(m.yearMonths.at(-1)!.end)} vs ${amt(S(m.accounts.map((a) => a.balance)))}`);
 chain("대표 월간 / 앞으로 6개월(자금계획)", m.sixMonths, m.yearMonths.at(-1)!.end, false);
 {
   const last6 = m.sixMonths.at(-1)!;
   const ny = m.nextYear;
-  chain("대표 연간 / 내년 상반기", ny, m.sixMonths.find((f) => f.month === `${Y}-12`)?.end ?? null, false);
+  chain("대표 연간 / 내년 상반기", ny, m.sixMonths.find((f) => f.month === `${BY}-12`)?.end ?? null, false);
   const planMonths = Object.keys(all.wehago_plan?.parts ?? {}).map((k) => { const d = planMonthOf(k); return d ? `${d.slice(0, 4)}-${d.slice(4)}` : ""; }).filter(Boolean).sort();
   const outside = ny.filter((f) => f.month > planMonths.at(-1)! && f.complete !== false);
   ok("대표 연간 / 내년 상반기", "기간 경계: 자금계획을 안 받은 달은 '다 안 들어옴'으로 표시", outside.length === 0, `받은 자금계획 ${planMonths[0]}~${planMonths.at(-1)}, 표시 없이 나온 달 ${outside.map((f) => f.month).join(",") || "없음"}`);
@@ -225,7 +228,7 @@ if (mm) {
   ok(t, "매출 = 결산 손익(다른 계산 길)", eq(p.revenue, closing.st.revenue), `${amt(closing.st.revenue)}`);
   ok(t, "매월 매출 합 = 누계", eq(S(m.plMonths.map((x) => x.revenue)), p.revenue), `${amt(S(m.plMonths.map((x) => x.revenue)))}`);
   ok(t, "매월 비용 합 = 누계 비용", eq(S(m.plMonths.map((x) => x.cost)), p.cost), `${amt(S(m.plMonths.map((x) => x.cost)))} vs ${amt(p.cost)}`);
-  const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${Y}-`));
+  const pm = m.plMonths.find((x) => x.month === m.profit.month.label.replace(/월$/, "").padStart(2, "0").replace(/^/, `${BY}-`));
   ok("본인·손익 / 이익(당월)", "= 매월 표의 동월", !!pm && eq(pm.revenue, m.profit.month.revenue) && eq(pm.cost, m.profit.month.cost), "");
   ok("본인·손익 / 이익(당월)", "감가상각비 0 아님(올해 장부에 있으면)", m.profit.depreciationYear > 0 || tbSum((c) => isCode(c, "depreciation")) === 0, `장부 감가상각비 ${amt(tbSum((c) => isCode(c, "depreciation")))}`);
 }
@@ -251,7 +254,7 @@ if (mm) {
   for (const r of inp.journalRows) {   // 계산에 쓴 줄(엑셀로 바꾼 달 포함, 검토 2026-12-11)
     const k = String(r.sq_acttax2 ?? ""); if (k) { if (seen.has(k)) continue; seen.add(k); }
     const g = grp(String(r.cd_acctit ?? "")), d = String(r.da_date ?? "").replace(/\D/g, "");
-    if (!g || d > `${Y}1231` || !d.startsWith(Y)) continue;   // 보고 손익 = 그해 넣은 전표 전부(사용자 카드 2026-12-17)
+    if (!g || d > `${BY}1231` || !d.startsWith(BY)) continue;   // 보고 손익 = 그해 넣은 전표 전부(사용자 카드 2026-12-17)
     const v = byM.get(d.slice(0, 6)) ?? { rev: 0, cost: 0, noi: 0, noe: 0 }, dr = n(r.mn_bungae1) - n(r.mn_bungae2);
     if (g === "매출") v.rev -= dr; else if (g === "원가" || g === "판관비") v.cost += dr; else if (g === "영업외수익") v.noi -= dr; else if (g === "영업외비용") v.noe += dr;
     byM.set(d.slice(0, 6), v);
@@ -260,7 +263,7 @@ if (mm) {
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 매출·비용·영업외 = 분개장 원문 행의 그달 합(추정·보정 없음)", offM.length === 0, offM.length ? offM.map((x) => x.month).join(",") + " 차이" : m.plMonths.map((x) => `${+x.month.slice(5)}월 ${amt(x.revenue - x.cost)}`).join(" · "));
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 이익 합 = 시산표 영업이익", same ? eq(S(m.plMonths.map((x) => x.revenue - x.cost)), opTB, 0.5) : null, `${amt(S(m.plMonths.map((x) => x.revenue - x.cost)))} vs ${amt(opTB)}`);
   ok("대조 / 월별 손익 ↔ 분개장 원문", "매월 영업외 합 = 누계", eq(S(m.plMonths.map((x) => x.nonOpIncome ?? 0)), p.nonOpIncome ?? 0, 0.5) && eq(S(m.plMonths.map((x) => x.nonOpExpense ?? 0)), p.nonOpExpense ?? 0, 0.5), "");
-  const lastM = m.plMonths.find((x) => x.month === `${Y}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
+  const lastM = m.plMonths.find((x) => x.month === `${BY}-${m.profit.month.label.replace(/월$/, "").padStart(2, "0")}`) ?? m.plMonths.at(-1)!;   // 당월(뒤 달에 미리 넣은 전표가 있어도)
   ok("대조 / 월별 손익 ↔ 분개장 원문", "당월 이익 표 = 월별 표의 당월(매출·비용·영업외)", eq(lastM.revenue, m.profit.month.revenue, 0.5) && eq(lastM.cost, m.profit.month.cost, 0.5) && eq(lastM.nonOpIncome ?? 0, m.profit.month.nonOpIncome ?? 0, 0.5), `${amt(profitOf(m.profit.month))}`);
   // 부서·팀·프로젝트
   const dp = m.deptPL ?? [];
@@ -360,21 +363,23 @@ const pages: Record<string, string> = {};
 const tryR = (k: string, f: () => string) => { try { pages[k] = f(); } catch (e) { pages[k] = "THROW " + String((e as Error).message); } };
 for (const part of ["cash", "pl", "proj", "check"] as any[]) tryR("본인-" + part, () => (renderOwn as any)(m, st, part, undefined, renderPl(mm ?? m, m, closing)));   // 손익은 사이트처럼 월간 보고 모델 + 결산
 tryR("본인-check", () => pages["본인-check"]! + m.checks.map((c) => checkBody(m, chkRef(c.title))).join(""));   // 건별 표는 화면에서 펼칠 때 만든다
-tryR("대표 주간", () => (renderCeoWeek as any)(m, st));
-if (mm) tryR("대표 월간", () => unlinkOtherMonth((renderCeoMonth as any)(mm, st), mm, m));
-tryR("대표 연간", () => (renderCeoYear as any)(m, st));
-for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => (renderTeam as any)(mm, tm.id));
+const ownIds = refsIn(Object.entries(pages).filter(([k]) => k.startsWith("본인-")).map(([, h]) => h).join(""));
+const lost = new Map<string, Set<string>>();   // 보고서마다 근거 줄이 없어 뗀 링크. 뗀 뒤의 글만 보면 늘 통과한다
+const linked = (k: string, h: string, x: ReportModel) => { const off = new Set<string>(); lost.set(k, off); return linkToOwn(h, x, m, (r) => ownIds.has(r), (r) => off.add(r)); };   // 사이트처럼(reportPage.ts)
+tryR("대표 주간", () => linked("대표 주간", (renderCeoWeek as any)(m, st), m));
+if (mm) tryR("대표 월간", () => linked("대표 월간", (renderCeoMonth as any)(mm, st), mm!));
+tryR("대표 연간", () => linked("대표 연간", (renderCeoYear as any)(m, st), m));
+for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => linked("팀-" + tm.name, (renderTeam as any)(mm, tm.id), mm!));
 const vals = closingValues(closing, closingAns);   // 사이트처럼 서류의 「쓴 값」과 「정한 값」 표까지 그린다
 for (const [part] of PARTS) tryR("결산-" + part, () => renderClosing(closing, { part, values: vals }));
 if (opts.pagesOut) Object.assign(opts.pagesOut, pages);
-const ownIds = new Set([...Object.entries(pages)].filter(([k]) => k.startsWith("본인-")).flatMap(([, h]) => [...h.matchAll(/id="r-([^"]+)"/g)].map((x) => x[1])));
 for (const [k, h] of Object.entries(pages)) {
   const text = h.replace(/<[^>]+>/g, " ");
   const badWords = ["NaN", "undefined", "Infinity", "THROW", "null", "[object"].filter((w) => text.includes(w));
   ok(`화면 / ${k}`, "NaN·undefined·null·오류 글자 없음", badWords.length === 0, badWords.join(","));
   if (!k.startsWith("본인-") && !k.startsWith("결산")) {
     const refs = [...h.matchAll(/href="#own\/([^"]+)"/g)].map((x) => x[1]);
-    const miss = [...new Set(refs.filter((r) => !ownIds.has(r)))];
+    const miss = [...lost.get(k) ?? []];
     ok(`화면 / ${k}`, "숫자 링크가 본인 확인표 항목으로 이어짐", miss.length === 0, miss.length ? `못 찾는 링크 ${miss.length}: ${miss.slice(0, 4).join(", ")}` : `${cnt(refs.length)}개`);
   }
 }
@@ -411,7 +416,7 @@ for (const [k, h] of Object.entries(pages)) {
   const lack = want.filter((k) => !det.has(k));
   ok("수집 / 위하고 자금계획", "요약에 있는 자금항목마다 상세가 있음", lack.length === 0, `요약 ${want.length}, 상세 ${det.size}, 없음 ${lack.join(",")}`);
   const jd = inp.journalRows.map((r) => String(r.da_date));
-  ok("수집 / 분개장", "기간 경계: 모두 올해", jd.every((d) => d.startsWith(Y)), `${cnt(jd.length)}행, ${jd.sort()[0]}~${jd.at(-1)}`);
+  ok("수집 / 분개장", "기간 경계: 모두 장부의 해", jd.every((d) => d.startsWith(BY)), `${cnt(jd.length)}행, ${jd.sort()[0]}~${jd.at(-1)}`);
   const tbi = Object.values(all.wehago_trial_balance?.parts ?? {})[0] as any;
   ok("수집 / 시산표", "기준일 = 오늘", tbi ? String(tbi.info?.기준일 ?? "").replace(/-/g, "") === T : null, String(tbi?.info?.기준일 ?? "자료 없음"));
   const pdq = Object.keys(all.intranet_payment_details?.parts ?? {});

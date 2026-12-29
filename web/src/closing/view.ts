@@ -1,4 +1,5 @@
 // 결산·세금 준비 칸(본인 화면, 손익·세금 메뉴). 한 장으로 엮는 곳은 sheet.ts, 여기는 줄을 펴면 나오는 조각들. 모든 숫자는 세무사 확인 필요 추정값.
+import { asIs } from "./yearwords";
 import { CHECK_STATE } from "../checkState";
 import { escapeHtmlValue as esc } from "../escape";
 import { taxStatus } from "./schedule";
@@ -24,7 +25,7 @@ export function lineTableHtml(all: LineRef[], max = 20) {
   if (!all.length) return "";
   const ls = [...all].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const rows = ls.slice(0, max).map((l) =>
-    `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td>${esc(l.remark)}</td><td class="n">${wonT(l.amount, "모름")}</td></tr>`).join("");
+    `<tr><td>${esc(day(l.date))}</td><td>${esc(l.voucher)}</td><td>${esc(l.accountName || l.account)}</td><td>${esc(asIs(l.remark))}</td><td class="n">${wonT(l.amount, "모름")}</td></tr>`).join("");
   return `<details class="lines"><summary>근거 자료 ${cnt(ls.length)}행${ls.length > max ? ` (큰 순 ${cnt(max)}행만)` : ""}</summary>
 <table><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${rows}</tbody></table></details>`;
 }
@@ -143,7 +144,7 @@ export function shortTitle(t: string): string {
 /** 감가상각비: 어디서 온 금액인지·자산·점검과 직접 넣기. */
 export function depHtml(m: ClosingModel) {
   const d = m.depChoice;
-  const rows = d.assets.map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.account ?? "미확인")}</td><td>${esc(day(a.acquired))}</td><td class="n">${wonT(a.cost, "모름")}</td><td class="n">${wonT(a.annual, "모름")}</td></tr>`).join("");
+  const rows = d.assets.map((a) => `<tr><td>${esc(asIs(a.name))}</td><td>${esc(a.account ?? "미확인")}</td><td>${esc(day(a.acquired))}</td><td class="n">${wonT(a.cost, "모름")}</td><td class="n">${wonT(a.annual, "모름")}</td></tr>`).join("");
   return `<h3 id="c-dep">감가상각비</h3>
 <p>한 해 <b>${wonT(d.annual, "모름")}</b>${d.car !== null ? ` (그중 차량 ${wonT(d.car, "모름")})` : ""} <span class="tag">${esc(d.source)}</span></p>
 <p class="meta">${sayHtml(`${esc(d.why)}. 고르는 순서: 직접 입력 → 위하고 고정자산관리대장(확장 0.9.5로 모음) → 장부로 계산 → 작년 장부.`)}</p>
@@ -188,12 +189,13 @@ export function creditCalcHtml(m: ClosingModel) {
 <p class="meta">${sayHtml(`산출세액 ${wonT(e.computed, "모름")} − 최저한세 ${wonT(Math.min(e.minTaxFloor, e.computed), "모름")}까지 씀. 농어촌특별세 ${wonT(e.nong, "모름")}. 다음 해로 넘어가는 공제 ${wonT(e.carryNext, "모름")}.`)}</p>`;
 }
 
-const payoutWords = (y: number): [string, string][] => [
+/** y = 결산하는 해(법인세), pay = 지급하는 해(주주 세금). */
+const payoutWords = (y: number, pay: number): [string, string][] => [
   ["배당", "회사가 세금(법인세)을 내고 남은 이익을 주주에게 지분율대로 지급하는 금액입니다. 회사 비용이 아닙니다."],
   ["급여(상여)", "회사에서 임직원에게 지급하는 보수입니다. 회사 비용이 되어 법인세가 줄지만, 수령인은 근로소득세와 건강보험료를 납부합니다."],
   ["법인세", `회사가 번 이익에 내는 세금입니다. 지방소득세(법인세의 ${pctT(corpLocalRate(y))})가 함께 붙습니다.`],
-  ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 ${wonT(rule<number>("금융소득기준", y).value)}을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${pctT(dividendLineRate(y))}만 떼고 끝납니다.`],
-  ["배당가산(Gross-up)·배당세액공제", `회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 ${pctT(rule<number>("배당가산율", y).value)}를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치).`],
+  ["금융소득 종합과세", `한 사람의 이자·배당이 한 해 ${wonT(rule<number>("금융소득기준", pay).value)}을 넘으면 넘는분을 급여 같은 다른 소득과 합쳐 높은 세율로 세금을 매깁니다. 넘지 않으면 ${pctT(dividendLineRate(pay))}만 떼고 끝납니다.`],
+  ["배당가산(Gross-up)·배당세액공제", `회사가 이미 법인세를 낸 이익이라, 종합과세되는 배당에는 ${pctT(rule<number>("배당가산율", pay).value)}를 더해 세금을 계산한 뒤 그만큼을 세금에서 빼 줍니다(두 번 내는 것을 줄이는 장치).`],
   ["근로소득공제·근로소득세액공제", "급여에서 일정 금액을 제외하고 세금을 계산하고(공제), 계산된 세금에서 다시 조금 빼 주는 것(세액공제)입니다."],
   ["미처분이익잉여금", "회사가 번 이익 가운데 아직 배당하지 않고 회사에 남겨 둔 이익입니다."],
 ];
@@ -209,7 +211,7 @@ const PAYOUT_ASK = [
 function payoutHtml(m: ClosingModel) {
   const p = m.payout;
   if (!p) return "";
-  const words = payoutWords(m.st.year);
+  const words = payoutWords(m.st.year, m.payYear);
   const head = `<p class="payout-head"><b>${esc(p.headline)}</b></p>`;
   const list = (xs: string[], cls = "") => (xs.length ? `<ul class="notes">${xs.map((t) => `<li${cls ? ` class="${cls}"` : ""}>${say(t)}</li>`).join("")}</ul>` : "");
   if (!p.scenarios.length) return `<div class="payout">${head}${list(p.why)}${list(p.todo)}</div>`;
@@ -294,7 +296,7 @@ ${d ? `${payoutHtml(m)}
 <ul class="notes">${d.why.map((t) => `<li class="meta">${say(t)}</li>`).join("")}</ul>
 ${divLevelsHtml(d)}
 <details class="lines" data-key="div-basis"><summary>계산에 사용한 가정 ${cnt(d.assumptions.length)}개</summary><ul class="notes">${d.assumptions.map((t) => `<li class="meta">${say(t)}</li>`).join("")}</ul></details>`
-    : `<p class="meta">${sayHtml(`주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 ${pctT(dividendLineRate(m.st.year))}를 넘지 않는 가장 큰 금액을 계산합니다.`)}</p>`}`;
+    : `<p class="meta">${sayHtml(`주주를 반영하면 배당과 급여(상여) 가운데 세금을 다 내고 주주 손에 더 많이 남는 쪽과, 배당에 붙는 세금이 ${pctT(dividendLineRate(m.payYear))}를 넘지 않는 가장 큰 금액을 계산합니다.`)}</p>`}`;
 }
 
 export const annualHtml = (m: ClosingModel) => `<h3 id="c-annual">대표 연간 보고에 들어갈 것</h3>

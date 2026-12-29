@@ -142,3 +142,16 @@ describe("주주 급여(최근 1년): 올해 급여가 없는 사람(작년에 �
     expect(e.map((x) => [x.code, x.paid])).toEqual([["A", 6_000_000]]);
   });
 });
+
+describe("직접 고른 해가 그대로 남아 있으면 머리글에 알리고 한 번에 되돌린다", () => {
+  const head = (day: string, answers: Record<string, number>) => { const h = renderClosing(buildClosing(cap(2027), answers, day)!); return h.slice(0, h.indexOf("data-docs")); };
+  it("자동과 다른 해를 골라 두었으면 표시와 되돌리는 단추", () => {
+    expect(head("20270115", { closingYear: 2027 })).toMatch(/직접 고른 2027년[\s\S]*data-year-auto[^>]*>2026년으로 되돌리기/);
+    expect(head("20270320", { closingYear: 2026 })).toMatch(/직접 고른 2026년[\s\S]*data-year-auto[^>]*>2027년으로 되돌리기/);
+  });
+  it("고르지 않았거나 자동과 같은 해면 없다", () => {
+    expect(head("20270115", {})).not.toContain("data-year-auto");
+    expect(head("20270115", { closingYear: 2026 })).not.toContain("data-year-auto");
+    expect(head("20270320", { closingYear: 2027 })).not.toContain("data-year-auto");
+  });
+});

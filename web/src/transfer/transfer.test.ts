@@ -113,7 +113,8 @@ describe("금요일 출금 고르기", () => {
     const sent = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [row("04", "1,000")] } }, "20261204").picks;
     const log = [{ madeAt: "2026-12-03T01:00:00.000Z", payDate: "20261204", file: "a.xlsx", items: sent.map((p) => ({ sig: p.sig, tradeName: p.tradeName, amount: p.amount })) }];
     const at = (amt: string) => { const [p] = payoutsOn({ "date=202612&cd_fitem=F1": { rows: [row("18", amt)] } }, "20261218").picks; return [{ bank: "088", bankName: "신한", number: "x", holder: "x", amount: p!.amount, tradeCode: "101", tradeName: "가상무대", picks: [p!], key: "101" }]; };
-    expect(repeats(log, at("2,000"), "2026-12-17T00:00:00.000Z")).toEqual([]);      // 남은 몫(나눠 냄)
+    expect(repeats(log, at("2,000"), "2026-12-17T00:00:00.000Z")).toMatchObject([{ amount: 2_000, was: 1_000 }]);   // 같은 전표, 다른 금액: 나눠 낸 몫인지 고친 금액인지 모르므로 앞 금액을 함께 알린다
+    expect(repeats(log, at("1,000"), "2026-12-17T00:00:00.000Z")[0]!.was).toBeUndefined();
     expect(repeats(log, at("1,000"), "2026-12-17T00:00:00.000Z")).toHaveLength(1);  // 같은 금액을 날짜만 옮김
   });
   it("예전 꼴 표(날짜|거래처|금액|항목|순번)로 남은 이체 기록도 같은 지급으로 알아본다", () => {

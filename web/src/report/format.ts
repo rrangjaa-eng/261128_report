@@ -1,6 +1,6 @@
 // 보고 화면 공통 표기: 금액은 원 단위 쉼표, 날짜는 "12월 4일(금)".
 import { mdKo } from "../calc/util";
-import { escapeHtml as esc } from "../escape";
+import { escapeHtml as esc, unescapeHtml } from "../escape";
 import type { Won } from "./model";
 import { amt, eok, signedPctPt, wonT } from "../calc/money";
 
@@ -21,6 +21,8 @@ export const month = (m: string, baseYear?: string) => (baseYear && m.slice(0, 4
 
 /** 대표·팀장 보고의 숫자·글자: 누르면 본인 화면의 그 항목(ref)으로 간다. 인쇄하면 보통 글자. */
 export const ref = (r: string, html: string) => `<a class="ref" href="#own/${esc(r)}">${html}</a>`;
+/** 근거 화면 글에 있는 항목(id="r-…")들. 한 번만 훑는다. 화면과 점검이 함께 쓴다. */
+export const refsIn = (html: string) => new Set([...html.matchAll(/ id="r-([^"]+)"/g)].map((x) => unescapeHtml(x[1]!)));
 
 /** 그린 보고의 누르는 숫자(항목, 원 단위 값)를 모은다. 경영관리 보고가 대표 보고와 같은 숫자인지 대조할 때 쓴다. */
 export interface Figure { ref: string; value: Won }
