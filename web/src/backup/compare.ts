@@ -55,7 +55,7 @@ function text(v: unknown): string {
   if (typeof v === "boolean") return v ? "예" : "아니오";
   if (typeof v === "number") return cnt(v, Number.isInteger(v) ? 0 : 2);
   if (Array.isArray(v)) return v.length ? `${cnt(v.length)}가지` : "";
-  if (!isObj(v)) return /^20\d{6}$/.test(String(v)) ? toIso(String(v)) : String(v);
+  if (!isObj(v)) return /^\d{8}$/.test(String(v)) && String(v).startsWith("20") ? toIso(String(v)) : String(v);
   if ("value" in v) return text(v.value);
   return Object.entries(v).filter(([k, x]) => !HIDE.has(k) && !isObj(x) && !Array.isArray(x)).map(([k, x]) => (k === "amount" && typeof x === "number" ? wonT(x) : text(x))).filter(Boolean).join(" · ") || "적은 값 있음";
 }

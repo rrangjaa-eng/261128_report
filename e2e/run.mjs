@@ -2065,7 +2065,9 @@ async function navChecks(page, log, vp) {
     await page.locator("#collect").click(); await page.waitForTimeout(400);
     const st = () => page.evaluate(() => ({ run: document.querySelector("#to-data").classList.contains("is-run"), text: document.querySelector("#collect").textContent, off: document.querySelector("#collect").disabled }));
     const on = await st(); if (!on.run || on.text !== "수집 중…") problems.push(`모으는 동안 표시 ${JSON.stringify(on)}`);
-    await page.evaluate(() => { window.__status = { ok: false }; }); await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__status = { ok: false }; });
+    // 크롬이 확장을 다시 시작하는 틈일 수 있어 약 10초 더 물어본 뒤 끊겼다고 알린다.
+    await page.waitForFunction(() => !document.querySelector("#collect").disabled, null, { timeout: 20_000 }).catch(() => {});
     const off = await st(); if (off.run || off.off || off.text !== "자료 수집") problems.push(`끊긴 뒤 표시 ${JSON.stringify(off)}`);
     await page.evaluate(() => { delete window.__status; });
   });
