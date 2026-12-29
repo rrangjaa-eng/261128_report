@@ -91,6 +91,9 @@ export function migrateRidList(ids: string[], idx: Record<string, string>): { id
   const out = ids.map((id) => { const m = /^pay_(\d+)$/.exec(id), q = m ? idx[m[1]] : undefined; if (q) { moved++; return ridOf(q); } return id; });
   return { ids: moved ? [...new Set(out)] : ids, moved };
 }
+/** 예전(번호) 열쇠이면 그 번호, 아니면 undefined. 「직접 정한 것」 가운데 지급 요청에 붙는 종류만. */
+export const legacyPayNo = (kind: keyof CheckFixes, k: string): string | undefined =>
+  (kind === "payDates" ? (/^\d+$/.test(k) ? k : undefined) : kind === "planPairs" || kind === "vouchers" || kind === "amounts" ? LEGACY_ID.exec(k)?.[1] : undefined);
 const LEGACY_SEEN = /^([a-z]+):pay([:_])(\d+)$/;
 /** 예전 열쇠가 하나라도 남았는지(옮길 것이 없으면 저장하지 않게). */
 export const hasLegacyPayKeys = (f: CheckFixes) =>

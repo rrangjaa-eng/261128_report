@@ -85,7 +85,16 @@ describe("엑셀 올리기·백업 표", () => {
     expect(h).not.toContain("<a>"); expect(h).not.toContain("data-point");
     expect(h).toContain("고른 1가지를 그때 값으로 바꾸기");
     expect(renderUpload(view({ compare: { point, rows, picked: new Set() } }))).toMatch(/data-bk="swap" disabled/);
-    expect(text(xr(renderUpload(view({ compare: { point, rows: [], picked: new Set() } })), "saved"))).toContain("지금 값이 같습니다");
+    expect(text(xr(renderUpload(view({ compare: { point, rows: [], picked: new Set() } })), "saved"))).toContain("지금 값과 같습니다");
+    expect(text(renderUpload(view({ compare: { point, rows: [], picked: new Set() } })))).toContain("4주 예상 잔액 기록은 시스템이 스스로 남기는 것이라 여기서 견주지 않습니다");
+  });
+  it("미리 고른 수를 적고, 이을 수 없는 옛 번호는 고르는 칸 없이 까닭을 적고, 긴 값은 줄인다", () => {
+    const point = { name: "x", madeAt: "2026-12-25T05:10:00Z", has: null }, row = { kind: "지급일", now: "", was: "" };
+    const rows = [{ ...row, path: "s:a", name: "", then: "가".repeat(200), blank: true }, { ...row, path: "f:payDates/12", name: "예전 번호 12", then: "2026-12-25", blank: false, stuck: true as const }];
+    const h = renderUpload(view({ compare: { point, rows, picked: new Set(["s:a"]) } }));
+    expect(text(h)).toContain("지금 비어 있는 1가지는 미리 골라 두었습니다");
+    expect(h).not.toContain('data-cell="f:payDates/12"'); expect(text(h)).toContain("예전 번호라 지금 요청과 이을 수 없어");
+    expect(text(h)).toContain(`${"가".repeat(80)}…`); expect(text(h)).not.toContain("가".repeat(81));
   });
   it("기록을 읽는 중이거나 못 읽었으면 목록 자리에서 바로 말한다", () => {
     const b = text(xr(renderUpload(view({ pointsNote: "기록을 읽지 못했습니다: 503" })), "saved"));

@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { memoryBackend } from "../localstore";
 import { FIXES_KEY, readFixes } from "../calc/fixes";
-import { applyPicked, compareSaved, type CompareLook } from "./compare";
+import { applyPicked, compareSaved, joinPayKeys, type CompareLook } from "./compare";
+import { EDITS_KEY } from "../report/edits";
 import type { SavedValues } from "./saved";
 import { SAVED_AT_KEY, readSavedAt } from "./savedAt";
 
@@ -85,5 +86,65 @@ describe("지난 기록과 지금 값 견주기", () => {
     expect(rows.map((r) => [r.path, r.blank])).toEqual([["s:closing-answers/byYear/2026/cr_ceo", false]]);
     expect(await applyPicked(b, v, rows, NOW)).not.toBe("moved");
     expect(await b.get("closing-answers")).toEqual({ region: "서울", byYear: { 2026: { cr_ceo: "870", cr_tax: "없음" } } });
+  });
+  it("대표 보고에서 비워 고친 값(없음)도 고친 기록이 있는지로 견준다", async () => {
+    const b = memoryBackend(), e = (value: string | null) => ({ kind: "proj", key: "p1", field: "teamId", value, orig: "d1", at: T0 });
+    await b.set(EDITS_KEY, { "proj|p1|teamId": e(null) });
+    const rows = await compareSaved(b, then({ reportEdits: { "proj|p1|teamId": e("d2"), "proj|p2|teamId": { ...e(null), key: "p2" } } }), LOOK);
+    expect(rows.map((r) => [r.path, r.blank])).toEqual([["e:proj|p1|teamId", false], ["e:proj|p2|teamId", true]]);
+    expect(await compareSaved(b, then({ reportEdits: { "proj|p1|teamId": e(null) } }), LOOK)).toEqual([]);
+  });
+  it("2026-12-17 전 기록의 지급 요청 번호는 고유번호로 옮겨 견주고, 못 옮긴 것은 고르지 못하게 보인다", async () => {
+    const b = memoryBackend(); await b.set(FIXES_KEY, { payDates: { q4836: { date: "20261230", at: "" } } });
+    const pay = [{ 번호: "12", 목록연도: "2026", quo_num: "4836" }] as never[];
+    const v = joinPayKeys(then({ checkFixes: { payDates: { 12: { date: "20261225", at: "" }, 77: { date: "20261226", at: "" } } } }), pay);
+    const rows = await compareSaved(b, v, LOOK);
+    expect(rows.map((r) => [r.path, r.stuck ?? false, r.blank])).toEqual([["f:payDates/77", true, false], ["f:payDates/q4836", false, false]]);
+    expect(rows[0]!.name).toBe("예전 번호 77");
+    await applyPicked(b, v, rows, NOW);
+    expect(readFixes(await b.get(FIXES_KEY)).payDates).toEqual({ q4836: { date: "20261225", at: "" } });
+  });
+  it("세법 기준·연간 예산·항목 차례·경영 살핌 값은 화면 이름과 화면 말로 적는다", async () => {
+    const b = memoryBackend(), c = (value: unknown, src: string) => ({ value, by: "자료", src, who: "본인", effective: "", at: "20261201" });
+    const months = (r: number) => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, revenue: r, gp: 0, salary: 0, other: 0, profit: r / 10 }));
+    await b.set("closing-rules", { 2026: { 농어촌특별세율: c(0.2, "가"), 중간예납최소: c(500000, "가"), "credit:startup": c(true, "가") } });
+    await b.set("closing-budget", { 2027: { year: 2027, at: "20261220", teams: [], months: months(100) } });
+    await b.set("reportExtras", { order: { week: ["staff", "clients"] } });
+    await b.set("watchNotes", { giftAcct: [{ id: "g", code: "83000" }], subsidy: [{ id: "s", name: "가지원", start: "202603", until: "", terms: "" }] });
+    const v = then({ settings: {
+      "closing-rules": { 2026: { 농어촌특별세율: c(0.1, "가"), 중간예납최소: c(500000, "나"), "credit:startup": c(true, "나") } },
+      "closing-budget": { 2027: { year: 2027, at: "20261210", teams: [], months: months(50) } },
+      reportExtras: { order: { week: ["clients", "staff"] } },
+      watchNotes: { giftAcct: [{ id: "g", code: "84000" }], subsidy: [{ id: "s", name: "가지원", start: "202604", until: "", terms: "" }] } } });
+    const rows = await compareSaved(b, v, { ...LOOK, account: (x) => (x === "83000" ? "소모품비" : undefined), credit: (id) => (id === "startup" ? "창업중소기업 세액감면" : undefined) });
+    const by = Object.fromEntries(rows.map((r) => [r.path, r]));
+    expect(by["s:closing-rules/2026/농어촌특별세율"]).toMatchObject({ now: "20%", then: "10%" });
+    expect(by["s:closing-rules/2026/농어촌특별세율"]!.name).toMatch(/^2026년 · 농어촌특별세/);
+    expect(by["s:closing-rules/2026/중간예납최소"]!.then).toBe("500,000원 · 근거가 다름(나)");
+    expect(by["s:closing-rules/2026/credit:startup"]).toMatchObject({ name: "2026년 · 창업중소기업 세액감면", then: "확인함 · 근거가 다름(나)" });
+    expect(by["s:closing-budget/2027"]).toMatchObject({ name: "2027년", now: "2026-12-20 확정 · 매출 1,200원 · 영업이익 120원", then: "2026-12-10 확정 · 매출 600원 · 영업이익 60원" });
+    expect(by["s:reportExtras/order/week"]!.name).toBe("주간 · 항목 차례");
+    expect(by["s:reportExtras/order/week"]!.then).not.toMatch(/clients|staff|가지$/);
+    expect(by["s:watchNotes/giftAcct/g"]).toMatchObject({ now: "소모품비", then: "계정 84000" });
+    expect(by["s:watchNotes/subsidy/s"]).toMatchObject({ now: "가지원 · 2026-03", then: "가지원 · 2026-04" });
+  });
+  it("시계가 빠른 PC가 나중 시각으로 적어 둔 칸도 되돌린 값이 이긴다", async () => {
+    const b = memoryBackend(); await b.set("minCash", 999); await b.set(SAVED_AT_KEY, { "s:minCash": { at: "2026-12-29T05:00:00.000Z" } });
+    const v = then({ settings: { minCash: 100 } });
+    await applyPicked(b, v, await compareSaved(b, v, LOOK), NOW);
+    expect(readSavedAt(await b.get(SAVED_AT_KEY))["s:minCash"]).toEqual({ at: "2026-12-29T05:00:00.001Z" });
+  });
+  it("지금과 모양이 다른 옛 값도 통째로 바뀌고, 내부 표기로 보이지 않는다", async () => {
+    const b = memoryBackend(); await b.set("loanDue", { 98000: "20270401" });
+    const v = then({ settings: { loanDue: ["20270501"] } }), rows = await compareSaved(b, v, LOOK);
+    expect(rows.map((r) => r.now + r.then).join()).not.toContain("[object");
+    await applyPicked(b, v, rows, NOW);
+    expect(await b.get("loanDue")).toEqual(["20270501"]);
+  });
+  it("본인이 지운 칸은 미리 골라 두지 않는다", async () => {
+    const b = memoryBackend(); await b.set("loanDue", { 1: "20270101" });
+    await b.set(SAVED_AT_KEY, { "s:loanDue/2": { at: T1, del: true }, "s:transferSplits/20261225/k": { at: T1, del: true } });
+    const rows = await compareSaved(b, then({ settings: { loanDue: { 1: "20270101", 2: "20270201", 3: "20270301" }, transferSplits: { 20261225: { k: [{ id: "a", amount: 1 }] } } } }), LOOK);
+    expect(rows.map((r) => [r.path, r.blank])).toEqual([["s:loanDue/2", false], ["s:loanDue/3", true], ["*s:transferSplits", false]]);
   });
 });

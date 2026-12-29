@@ -36,8 +36,9 @@ import { makeCloudFresh } from "./cloudFresh";
 import { mountWorklog } from "./worklog/ui";
 import { trackedBackend } from "./backup/savedAt";
 import { fetchSaved, fetchSavedState, makeCloudBase, mergeSaved, mergedAny, type MergeResult, type SavedValues } from "./backup/saved";
-import { applyPicked, compareSaved } from "./backup/compare";
-import { NO_LOOK } from "./calc/fixtext";
+import { applyPicked, compareSaved, joinPayKeys } from "./backup/compare";
+import { yearListRows } from "./calc/yearLists";
+import { costLeafNames, costPair } from "./costs/table";
 import { EDITS_KEY, editPair } from "./report/edits";
 import { moreTable } from "./secTabs";
 import { mountSheet } from "./report/sheet";
@@ -875,11 +876,15 @@ async function start() {
     // 저장 시점 되살리기: 체크·나누기·지급요청일도 바뀌므로 지급·업무일지까지 모두 다시 계산한다(코덱스 검토 업무일지 H02).
     // 견준 기록을 그대로 쥐고 있다가 고른 것만 바꾼다(그 사이 서버 기록이 바뀌어도 본 값이 들어간다).
     saved: { compare: async (name, madeAt) => {
-      const v = await fetchSaved(name), o = own.state().data;
-      if (!v || v.madeAt !== madeAt) return null;
-      const m = o?.model;
-      const rows = await compareSaved(mergeBackend(), v, { fix: o?.fixOptions.look ?? NO_LOOK, edit: (now, then) => (m ? editPair(m, now, then, o!.fixOptions.look.trade) : [then.label ?? String(then.key), String(now?.value ?? ""), String(then.value ?? "")]),
-        team: (id) => m?.teams.find((t) => t.id === id)?.name, closing: () => closing.values() ?? [] });
+      const o = own.state().data;
+      if (!o) return "wait";   // 이름을 붙일 자료가 없으면 코드·번호로만 보여 고를 수 없다
+      const got = await fetchSaved(name);
+      if (!got || got.madeAt !== madeAt) return null;
+      const m = o.model, v = joinPayKeys(got, yearListRows(lastAll ?? {}, "payment").rows);
+      const names = lastCost ? costLeafNames(costPair(lastCost.lines, lastCost.prevLines, { year: shownYear(lastCost) ?? todaySeoul().slice(0, 4), from: 1, to: 12, founded: closingModel?.founded ?? null }, lastCost.prev2Lines)) : null;
+      const rows = await compareSaved(mergeBackend(), v, { fix: o.fixOptions.look, edit: (now, then) => editPair(m, now, then, o.fixOptions.look.trade),
+        account: (code) => names?.get(code), credit: (id) => closingModel?.credits.results.find((r) => r.id === id)?.name,
+        team: (id) => m.teams.find((t) => t.id === id)?.name, closing: () => closing.values() ?? [] });
       return { rows, apply: async (picked) => { const r = await applyPicked(mergeBackend(), v, picked); if (r !== "moved" && mergedAny(await afterMerge(r))) { await recalc("data"); void saveCloudAgain(); } return r; } };
     } },
     view: () => { const x = excelNotes(lastAll); return { all: lastAll ?? {}, uploads: (cloudView ? withParts(cloudView.uploads) : lastUploads) ?? {}, checks: checked ? ownChecks() : [], extension: pinged ? extensionReady : null, readOnly: backend.isView(), note: x.notes.upload_journal, held: x.held }; } });

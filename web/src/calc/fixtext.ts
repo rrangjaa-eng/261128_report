@@ -18,9 +18,6 @@ export interface FixLook {
   plan: (key: string) => string | undefined;
 }
 
-/** 아직 자료를 받지 못했을 때(이름 대신 코드·번호로 적는다). */
-export const NO_LOOK: FixLook = { payNo: () => undefined, project: () => undefined, code: () => undefined, trade: () => undefined, plan: () => undefined };
-
 const req = (id: string, look: FixLook) => { const no = look.payNo(id.startsWith("pay:") ? id : `pay:${id}`); return no ? `요청 ${no}번` : "지금 자료에 없는 요청"; };
 
 export function fixTarget(kind: OneFix, key: string, look: FixLook): string {

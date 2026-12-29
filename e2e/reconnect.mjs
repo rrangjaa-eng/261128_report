@@ -71,6 +71,20 @@ try {
     assert.ok(box.x >= 0 && box.x + box.width <= w, `새 판 단추가 ${w}px 화면 밖으로 나감`);
     assert.ok(over <= 0, `새 판 단추 때문에 ${w}px 화면이 가로로 넘침`);
     if (process.env.E2E_SHOT) await page.screenshot({ path: `${process.env.E2E_SHOT}-${w}.png`, clip: { x: 0, y: 0, width: w, height: 260 } });
+    // 저장 실패까지 함께 떠도 두 알림의 글이 잘리지 않는다. 1280px 은 PC 에서 가장 빠듯한 폭.
+    for (const ww of w > 860 ? [1440, 1280, 1000] : [390, 360]) {
+      await page.setViewportSize({ width: ww, height: h });
+      const cut = await page.evaluate(() => {
+        const f = document.getElementById("cloudfail"), was = f.hidden; f.hidden = false;
+        const out = ["cloudfail", "newbuild"].map((id) => document.getElementById(id)).filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0).map((e) => e.id);
+        const low = innerWidth <= 860 ? [f.getBoundingClientRect().height, document.querySelector(".topbar").getBoundingClientRect().bottom - f.getBoundingClientRect().bottom] : [36, 0];
+        const wide = document.documentElement.scrollWidth - innerWidth; f.hidden = was;
+        return { out, low, wide };
+      });
+      assert.deepEqual(cut.out, [], `${ww}px: 알림 둘이 함께 뜨면 잘림`);
+      assert.ok(cut.low[0] >= 36 && cut.low[1] >= 0, `${ww}px: 알림이 낮거나 위 줄 밖으로 나감 ${cut.low}`);
+      assert.ok(cut.wide <= 0, `${ww}px: 알림 둘 때문에 가로로 넘침`);
+    }
     build = now;
   }
   console.log("새 판: 다른 판이 올라가면 PC·휴대폰 위 줄에 새로고침 단추가 나옴");

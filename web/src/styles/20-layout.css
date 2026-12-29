@@ -72,7 +72,7 @@
 .csh > :is(tbody, tfoot) > tr.xr > td { padding: 14px 10px 20px 24px; white-space: normal; }
 .xr h3 { margin: 0 0 6px; font-size: 15px; }
 .xr h3 ~ h3 { margin-top: 18px; }
-.cs-two + h3 { margin-top: 22px; }
+:is(.cs-two, .miss-t) + :is(h3, .cs-two, div) { margin-top: 22px; }
 .cs-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; }
 .csh-m { width: auto; }
 .csh-m > thead > tr > th { width: 150px; }
@@ -127,6 +127,9 @@
 .csh.csh-up > tbody > tr > td.act, .csh-up .xr td.act { text-align: right; white-space: nowrap; }
 .csh-up td.act .btn + .btn { margin-left: 6px; }
 .csh-up .xr td.c-pick { width: 36px; }
+.cmp-t { table-layout: fixed; }
+.cmp-t :is(th, td):first-child { width: 36px; }
+.cmp-t td { overflow-wrap: anywhere; vertical-align: top; }
 .csh-up > tbody > tr.kid > td.wy > b { font-weight: 600; }
 /* 서류(.csh-doc): 줄 수 칸 없는 .csh-up */
 .csh-doc > thead > tr > th.t { width: 21%; }
@@ -396,6 +399,16 @@
   .xr .own-loans-t td > * + select { margin-top: 6px; }
   .xr table:not(.own-loans-t) :is(td, th):not(.n) { white-space: normal; }
   .xr table:not(.own-loans-t) :is(td, th) { width: auto; min-width: 0; padding-left: 4px; padding-right: 4px; }
+  /* 지금 값과 견주기: 한 줄 = 고르기 · 항목 / 지금 값 / 그때 값 */
+  .xr table.cmp-t, .xr .cmp-t > tbody { display: block; }
+  .xr .cmp-t > thead { display: none; }
+  .xr .cmp-t > tbody:not(.show-more) > tr:not(.more-off) { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .xr .cmp-t > tbody > tr > td { border: 0; padding-top: 2px; padding-bottom: 2px; }
+  .xr .cmp-t > tbody > tr > td[data-l] { grid-column: 2; }
+  .xr .cmp-t > tbody > tr > td[data-l]::before { content: attr(data-l) " "; color: var(--muted); font-size: 12px; }
+  .xr .cmp-t td.c-pick { grid-row: 1 / span 3; }
+  .xr .cmp-t td.c-pick .seen-pick { width: 24px; height: 24px; }
+  .xr .cmp-t > .show-more, .xr .cmp-t > .show-more > tr, .xr .cmp-t > .show-more td { display: block; width: 100%; }
 }
 .home-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .sum-mut { color: var(--muted); }

@@ -58,13 +58,16 @@ export const pointWhen = (p: SavedPoint): string => {
 /** 「고른 N가지를 그때 값으로 바꾸기」(고를 때마다 글만 바꾼다). */
 export const swapLabel = (n: number) => (n ? `고른 ${cnt(n)}가지를 그때 값으로 바꾸기` : "바꿀 값을 고르세요");
 
+/** 긴 값은 줄이고 전체는 마우스를 올리면 보인다. */
+const clip = (s: string, max = 80) => (s.length > max ? `<span title="${esc(s)}">${esc(s.slice(0, max))}…</span>` : esc(s));
+const NOT_HERE = "대표 보고 비교 기록과 4주 예상 잔액 기록은 시스템이 스스로 남기는 것이라 여기서 견주지 않습니다.";
 /** 그때 기록과 지금 값의 다른 곳. 지금 비어 있는 것만 미리 골라 둔다(고르기는 ui.ts). */
 function compareTable({ point, rows, picked }: NonNullable<UploadView["compare"]>, off: string): string {
-  const back = '<button type="button" class="btn sm" data-bk="points">기록 목록으로</button>';
-  if (!rows.length) return `<p>${esc(pointWhen(point))}의 기록과 지금 값이 같습니다.</p><p>${back}</p>`;
-  const line = (r: CompareRow) => `<tr><td class="c-pick"><input type="checkbox" class="seen-pick" data-cell="${esc(r.path)}" aria-label="${esc([r.kind, r.name].filter(Boolean).join(" "))} 고르기"${picked.has(r.path) ? " checked" : ""}${off}></td><td>${esc(r.kind)}${r.name ? ` ${sub(r.name)}` : ""}</td><td>${esc(r.now || "빈 칸")}</td><td>${esc(r.then)}</td></tr>`;
-  return `<p>${esc(pointWhen(point))}의 기록과 다른 곳 ${cnt(rows.length)}가지입니다.</p><table data-pk="saved-compare"><thead><tr><th></th><th>항목</th><th>지금 값</th><th>그때 값</th></tr></thead><tbody>${rows.map(line).join("")}</tbody></table>
-<p><button type="button" class="btn sm" data-bk="swap"${picked.size ? off : " disabled"}>${swapLabel(picked.size)}</button> ${back}</p>`;
+  const back = '<button type="button" class="btn sm" data-bk="points">기록 목록으로</button>', blank = rows.filter((r) => r.blank).length;
+  if (!rows.length) return `<p>${esc(pointWhen(point))}의 기록에 있는 직접 정한 값이 지금 값과 같습니다.</p><p class="meta">${NOT_HERE}</p><p>${back}</p>`;
+  const line = (r: CompareRow) => `<tr><td class="c-pick">${r.stuck ? "" : `<input type="checkbox" class="seen-pick" data-cell="${esc(r.path)}" aria-label="${esc([r.kind, r.name].filter(Boolean).join(" "))} 고르기"${picked.has(r.path) ? " checked" : ""}${off}>`}</td><td>${esc(r.kind)}${r.name ? ` ${sub(r.name)}` : ""}${r.stuck ? sub("예전 번호라 지금 요청과 이을 수 없어 되돌리지 못합니다") : ""}</td><td data-l="지금 값">${clip(r.now || "빈 칸")}</td><td data-l="그때 값">${clip(r.then || "빈 칸")}</td></tr>`;
+  return `<p>${esc(pointWhen(point))}의 기록과 다른 곳 ${cnt(rows.length)}가지입니다.${blank ? ` 지금 비어 있는 ${cnt(blank)}가지는 미리 골라 두었습니다.` : ""}</p><table class="cmp-t" data-pk="saved-compare"><thead><tr><th></th><th>항목</th><th>지금 값</th><th>그때 값</th></tr></thead><tbody>${rows.map(line).join("")}</tbody></table>
+<p><button type="button" class="btn sm" data-bk="swap"${picked.size ? off : " disabled"}>${swapLabel(picked.size)}</button> ${back}</p><p class="meta">${NOT_HERE}</p>`;
 }
 
 export function renderUpload(v: UploadView): string {

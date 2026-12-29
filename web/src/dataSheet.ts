@@ -51,7 +51,7 @@ function result(xs: readonly Check[], any: boolean, cards?: number | null): { ne
 
 const MISS: Record<string, string> = { "못 함": "받지 못함", "일부 못 함": "일부만 받음" };
 /** 마지막에 못 받은 것 한 줄: 「12월 8일 09:40에 받지 못함」. 하나라도 통째로 못 받았으면 그 말로, 때는 가장 늦은 것. */
-const missLine = (xs: readonly Miss[]) => (xs.length ? `<b>${esc(when(xs.map((x) => x.at).sort().at(-1)!))}에 ${MISS[xs.some((x) => x.state === "못 함") ? "못 함" : "일부 못 함"]}</b> ` : "");
+const missLine = (xs: readonly Miss[]) => (xs.length ? `<b>${esc(when(xs.map((x) => x.at).sort().at(-1)!))}에 ${MISS[xs.some((x) => x.state === "못 함") ? "못 함" : "일부 못 함"]}</b><br>` : "");
 /** 확인한 날과 첫 자료(작년 분개장)를 받은 날이 다르면 그 날도 적는다: 시산표가 그대로면 분개장은 다시 받지 않는다. */
 const olderFirst = (r: CollectPlanRow, first: string | undefined) => (r.by === "newest" && first && r.last && seoulIso(Date.parse(first)) !== seoulIso(Date.parse(r.last)) ? sub(`분개장은 ${mdKo(seoulIso(Date.parse(first)))} 것`) : "");
 
@@ -63,7 +63,7 @@ function detail(xs: readonly Check[], cards: number, got: readonly { label: stri
   const left = checks.length ? `<div><h3>맞춰 본 것</h3><table><thead><tr><th>점검</th><th>결과</th></tr></thead><tbody>${checks.join("")}</tbody></table></div>` : "";
   const right = got.length ? `<div><h3>받은 기록</h3><table><thead><tr><th>자료</th><th>받은 때</th><th>기간</th><th class="n">줄 수</th></tr></thead><tbody>${got.map(({ label, s }) =>
     `<tr><td>${esc(label)}</td><td>${s ? esc(when(s.updatedAt)) : "아직 없음"}</td><td>${s?.dateRange ? `${esc(s.dateRange.from)} ~ ${esc(s.dateRange.to)}` : "—"}</td><td class="n">${s ? cnt(s.rows) : "—"}</td></tr>`).join("")}</tbody></table>${note ? `<p class="meta">${say(note)}</p>` : ""}</div>` : "";
-  const why = miss.length ? `<h3>받지 못한 까닭</h3><table><thead><tr><th>단계</th><th>때</th><th>결과</th><th>까닭</th></tr></thead><tbody>${miss.map((m) => `<tr><td>${esc(m.label || "이 자료")}</td><td>${esc(when(m.at))}</td><td>${MISS[m.state] ?? esc(m.state)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : "";
+  const why = miss.length ? `<h3>받지 못한 까닭</h3><table class="miss-t"><thead><tr><th>단계</th><th>때</th><th>결과</th><th>까닭</th></tr></thead><tbody>${miss.map((m) => `<tr><td>${esc(m.label || "이 자료")}</td><td>${esc(when(m.at))}</td><td>${MISS[m.state] ?? esc(m.state)}</td><td>${esc(m.note)}</td></tr>`).join("")}</tbody></table>` : "";
   return why + (left && right ? `<div class="cs-two">${left}${right}</div>` : left || right);
 }
 
