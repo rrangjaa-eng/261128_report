@@ -2,7 +2,7 @@
 // 줄마다 마지막 받은 때 · 다음 받을 날 · 쓰는 보고 · 맞춰 본 결과. 받을 때가 됐거나 맞지 않는 줄만 노랑.
 // 새 셈·새 판단 없음: 받을 때는 collectPlan.ts, 맞춰 본 결과는 점검(본인 확인표 model.checks)과 카드 확정 대기를 그 자료의 줄에 붙인 것.
 import { say, linesOf } from "./calc/how";
-import { collectPlan, bundleGroups, bundleSteps, dueSteps, nameOf, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
+import { collectPlan, ONCE_A_DAY, bundleGroups, bundleSteps, dueSteps, nameOf, useText, BUNDLES, type CollectPlanRow, type Every } from "./collectPlan";
 import { groupMiss, type LastTries, type Miss } from "./collectRun";
 import { failedChecks, insideOf, openFails } from "./calc/advice";
 import { cnt } from "./calc/money";
@@ -60,6 +60,15 @@ const missLine = (xs: readonly Miss[]) => (xs.length ? `<b>${esc(when(xs.map((x)
 /** 확인한 날과 첫 자료(작년 분개장)를 받은 날이 다르면 그 날도 적는다: 시산표가 그대로면 분개장은 다시 받지 않는다. */
 const olderFirst = (r: CollectPlanRow, first: string | undefined) => (r.by === "newest" && first && r.last && seoulIso(Date.parse(first)) !== seoulIso(Date.parse(r.last)) ? sub(`분개장은 ${mdKo(seoulIso(Date.parse(first)))} 것`) : "");
 
+const yearNames = (sources: readonly string[]) => sources.filter((k) => ONCE_A_DAY.has(k)).map((k) => (k.endsWith("_prev") ? "작년" : "내년")).join("·");
+/** 하루 한 번만 받는 작년·내년 목록을 받은 날이 줄에 적은 날보다 앞이면 그 날도 결과 칸에 적는다(왜 받을 때인지 보이게). 받은 날이 서로 다르면 날마다 한 줄. 같은 날이면 펼친 「받은 기록」에만. */
+function onceOlder(r: CollectPlanRow, at: (source: string) => string | undefined): string {
+  const day = (iso: string) => seoulIso(Date.parse(iso));
+  const old = r.last ? r.sources.filter((k) => ONCE_A_DAY.has(k) && at(k) && day(at(k)!) < day(r.last)) : [];
+  const days = [...new Set(old.map((k) => day(at(k)!)))].sort();
+  return days.map((d) => `${yearNames(old.filter((k) => day(at(k)!) === d))} 목록은 ${mdKo(d)} 것입니다.<br>`).join("");
+}
+
 /** 펼친 칸: 맞춰 본 것(누르면 그 점검) · 받은 기록. */
 function detail(xs: readonly Check[], cards: number, got: readonly { label: string; s?: Summary }[], note: string, miss: readonly Miss[] = []): string {
   const order = { fail: 0, unknown: 1, ok: 2 }, failed = failedChecks(xs);
@@ -91,10 +100,10 @@ export function renderData({ summaries, checks, cards, now = Date.now(), notes =
   for (const c of checks) if (!c.title.startsWith(AUTO_DONE) && !c.title.startsWith(WATCHING)) { const k = groupOf(c.title); at.set(k, [...(at.get(k) ?? []), c]); }
 
   const row = (r: CollectPlanRow): string => {
-    const [name, from] = nameOf(r.label), xs = at.get(r.key) ?? [], card = r.key === "card" ? cards : undefined, res = result(xs, any, card), miss = groupMiss(r.steps, last, r.last);
+    const [name, from] = nameOf(r.label), xs = at.get(r.key) ?? [], card = r.key === "card" ? cards : undefined, res = result(xs, any, card), miss = groupMiss(r.steps, last, r.oldest);
     const got = [...r.sources.map((k) => ({ label: ALL_SOURCES[k]!, s: by.get(k) })), ...(r.moved ?? []).filter((k) => by.has(k)).map((k) => ({ label: ALL_SOURCES[k]!, s: by.get(k) }))];
-    return pair(r.key, `<td>${caret(esc(name), r.key)}${sub(from)}</td>${td("마지막 받은 때", r.last ? esc(when(r.last)) + olderFirst(r, by.get(r.sources[0]!)?.updatedAt) : "아직 없음")}${td("다음 받을 날", r.due ? "<b>받을 때</b>" : esc(mdKo(r.next)))}${td("쓰는 보고", useText(r))}<td class="wy">${missLine(miss)}${res.html}</td><td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td>`,
-      COLS, detail(xs, card ?? 0, got, r.sub ? `${r.sub}. 받는 주기(추천) ${r.everyLabel}.` : `받는 주기(추천) ${r.everyLabel}.`, miss),
+    return pair(r.key, `<td>${caret(esc(name), r.key)}${sub(from)}</td>${td("마지막 받은 때", r.last ? esc(when(r.last)) + olderFirst(r, by.get(r.sources[0]!)?.updatedAt) : "아직 없음")}${td("다음 받을 날", r.due ? "<b>받을 때</b>" : esc(mdKo(r.next)))}${td("쓰는 보고", useText(r))}<td class="wy">${missLine(miss)}${onceOlder(r, (k) => by.get(k)?.updatedAt)}${res.html}</td><td class="act"><button type="button" class="btn sm${r.due ? " pri" : ""}" data-collect-steps="${r.steps.join(",")}">받기</button></td>`,
+      COLS, detail(xs, card ?? 0, got, linesOf(r.sub ? `${r.sub}.` : "", `받는 주기(추천) ${r.everyLabel}.`, auto && r.every === "day" && yearNames(r.sources) ? `자동 수집은 ${yearNames(r.sources)} 목록을 하루 한 번만 받습니다.` : ""), miss),
       ftAttrs({ q: [name, from, ...got.map((g) => g.label)].join(" "), s: { name, last: r.last ?? null, next: r.next }, by: { every: group(r.every) } }), `kid${r.due || miss.length || res.need ? " nd" : ""}`);
   };
   const bundle = (every: Every) => { const b = BUNDLES.find((x) => x.every === every); if (!b) return "";
