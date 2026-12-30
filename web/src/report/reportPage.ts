@@ -170,7 +170,7 @@ const before = <T>(xs: Record<string, T>, key: string): T | null => {
   return k ? xs[k]! : null;
 };
 /** 모델에 지난 보고 숫자를 붙인 사본. */
-export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: Who, arch: Archive = {}): ReportModel {
+export function withHistory(m: ReportModel, h: History, who?: Who, arch: Archive = {}): ReportModel {
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
@@ -180,13 +180,10 @@ export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: W
   const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,
     // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
     m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
-  // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
-  const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
-  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
   // 확정해 낸 보고만 견준다(인쇄만 해 본 기록은 낸 보고가 아니다).
   const sent = (month: string) => (arch.month?.[month]?.confirmed ? h.months[month] : undefined);
   const drift = m.past ? [] : [...driftOf(sent(m.lastMonth.month), monthSnap(m)), ...driftOf(m.prevMonth ? sent(m.prevMonth.month) : undefined, m.prevMonth)];
-  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
+  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
     payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
@@ -199,7 +196,7 @@ function scoreLog(log: FcLog, h: History): FcLog {
 }
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
 export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks: {}, months: {} }): string {
-  const log = scoreLog(fclog, h);   // 보고서 「지난 예상과 실제」 줄과 같은 기록
+  const log = scoreLog(fclog, h);
   const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
   const on = rows[0]!.on;
   const n = Object.keys(log).length;
@@ -614,7 +611,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits, r.screen);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
+    const mh = withHistory(m, hist, ui.who?.get().paper, arch);
     // 본인이 넣기로 고른 항목(extras.ts). 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다.
     const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
       projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
@@ -669,7 +666,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const last = lastNeeded(raw, data);
     if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits, r.screen);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
+    const mh = withHistory(m, hist, ui.who?.get().paper, arch);
     // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
     const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
     const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen), missing: data.missing };
@@ -995,7 +992,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data } = own.state();
     if (!data) return null;
     const { model: raw, st } = picksOf(kind === "week" ? data.model : monthModel(), data);
-    return raw ? { m: withHistory(applyEdits(raw, edits, kind), hist, fclog, ui.who?.get().paper, arch), st } : null;
+    return raw ? { m: withHistory(applyEdits(raw, edits, kind), hist, ui.who?.get().paper, arch), st } : null;
   }
 
   return {

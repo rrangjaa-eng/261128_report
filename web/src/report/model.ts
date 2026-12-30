@@ -370,8 +370,6 @@ export interface ReportModel {
   /** 작년 분개장이 없으면 null. */
   clientChange?: import("../calc/clientchange").ClientChange | null;
   staffCost?: import("../closing/staffcost").StaffCost | null;
-  /** 지난 예상과 실제(예상 기록 fclog): made일에 예상한 on일 잔액과 그날 실제 잔액. 대표 주간 「향후 4주 자금」 아래 한 줄. */
-  fcCheck?: { made: string; on: string; predicted: Won; actual: Won } | null;
   /** early: 지난 보고 뒤 장부에 일찍 들고 나 잔액 차이에서 뺀 몫(changes.ts). */
   planChanges?: PlanChange[] | null;
 }

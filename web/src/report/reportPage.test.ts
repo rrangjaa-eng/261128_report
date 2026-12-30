@@ -49,7 +49,7 @@ describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", 
   const E = 100_000_000;
   const now = () => { const m = makeSample(); m.prevMonth = { month: "2026-10", in: 3 * E, out: 2 * E, sales: 5 * E, profit: 0.97 * E, end: 8 * E, overdue: null }; return m; };
   const sent = (...ks: string[]) => ({ month: Object.fromEntries(ks.map((k) => [k, { html: "", at: "", asOf: "", confirmed: true }])) });
-  const hist = (m: Parameters<typeof withHistory>[0], x: History, ...ks: string[]) => withHistory(m, x, {}, undefined, sent(...ks));
+  const hist = (m: Parameters<typeof withHistory>[0], x: History, ...ks: string[]) => withHistory(m, x, undefined, sent(...ks));
   const h = (o: object, months: History["months"] = {}): History => ({ weeks: {}, months: { "2026-10": { ...now().prevMonth!, ...o }, ...months } });
   it("지난달 보고에 적은 숫자가 지금 장부와 다르면 그 칸과 두 금액을 남긴다", () => {
     expect(hist(now(), h({ profit: E }), "2026-10").drift).toEqual([{ month: "2026-10", items: [{ label: "영업이익", was: E, now: 0.97 * E }] }]);
@@ -60,7 +60,7 @@ describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", 
   });
   it("인쇄만 해 보고 확정하지 않은 달은 견주지 않는다", () => {
     expect(withHistory(now(), h({ profit: E })).drift).toBeUndefined();
-    expect(withHistory(now(), h({ profit: E }), {}, undefined, { month: { "2026-10": { html: "", at: "", asOf: "" } } }).drift).toBeUndefined();
+    expect(withHistory(now(), h({ profit: E }), undefined, { month: { "2026-10": { html: "", at: "", asOf: "" } } }).drift).toBeUndefined();
   });
   it("통장 잔액을 모르고 센 달은 잔액을 남기지 않아 0원에서 바뀐 것처럼 말하지 않는다", () => {
     const m = now(); m.fourWeeks.noBalance = true;
@@ -73,7 +73,9 @@ describe("낸 월간 보고와 달라진 숫자(2026-12-29 문제 분석 5-2)", 
   });
 });
 
-describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
+describe("화면 예상 정확도: 예상과 실제(중복 계산 묶음 9, M15)", () => {
+  /** 정확도 표 「1주 전」 줄의 [그때 예상, 실제]. */
+  const weekRow = (html: string) => [...(/<tr><td>[^<]*1주 전[\s\S]*?<\/tr>/.exec(html)?.[0] ?? "").matchAll(/<td class="n">([^<]*)<\/td>/g)].map((x) => x[1]!).slice(0, 2);
   it("예상 기록이 없으면 인쇄 기록을 같은 채점 규칙(장부 7일 지난 날, 1주 전 예상)으로 견준다", () => {
     const m0 = makeSample();
     const on = isoAddDays(m0.asOf, -MATURE_DAYS);
@@ -83,9 +85,8 @@ describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
       a: { ...snap, payDate: "a", asOf: isoAddDays(on, -7), fc: { [on]: 450 } },
       b: { ...snap, payDate: "b", asOf: isoAddDays(m.asOf, -1), fc: { [m.asOf]: 999 } },   // 오늘 잔액 예상: 덜 들어온 날이라 채점 안 함
     }, months: {} };
-    expect(withHistory(m, h).fcCheck).toEqual({ made: isoAddDays(on, -7), on, predicted: 450, actual: 500 });
-    expect(withHistory(m, { weeks: {}, months: {} }).fcCheck).toBeNull();
-    expect(accuracyNote(m, {}, h)).toContain("1주 전");   // 화면 정확도 표도 같은 기록
+    expect(weekRow(accuracyNote(m, {}, h))).toEqual(["450", "500"]);
+    expect(accuracyNote(m, {}, { weeks: {}, months: {} })).toBe("");
   });
   it("지난 지급 주를 다시 센 인쇄 기록은 예상으로 채점하지 않는다", () => {
     const m0 = makeSample();
@@ -93,7 +94,7 @@ describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
     const m = { ...m0, fourWeeks: { ...m0.fourWeeks, cashAt: { [on]: 500 } } };
     const snap = weekSnap(m, { added: new Set<string>() });
     const h: History = { weeks: { a: { ...snap, payDate: "a", asOf: isoAddDays(on, -7), fc: { [on]: 450 }, rebuilt: true } }, months: {} };
-    expect(withHistory(m, h).fcCheck).toBeNull();
+    expect(accuracyNote(m, {}, h)).toBe("");
   });
   it("같은 장부일이면 예상 기록이 인쇄 기록보다 먼저", () => {
     const m0 = makeSample();
@@ -103,7 +104,7 @@ describe("대표 보고: 예상과 실제(중복 계산 묶음 9, M15)", () => {
     const made = isoAddDays(on, -7);
     const h: History = { weeks: { a: { ...snap, payDate: "a", asOf: made, fc: { [on]: 450 } } }, months: {} };
     const log = { [made]: { asOf: made, at: "", opening: 0, fc: { [on]: 480 } } };
-    expect(withHistory(m, h, log).fcCheck?.predicted).toBe(480);
+    expect(weekRow(accuracyNote(m, log, h))[0]).toBe("480");
   });
 });
 
@@ -265,12 +266,11 @@ describe("예상 기록으로 본 예상 정확도(제안 1·18)", () => {
     expect(t).toMatch(new RegExp(`${d(13)} 예상과 거래처별로 다른 것.*가상회사 입금 8,000,000 0 −8,000,000`));
   });
 
-  it("대표 주간 보고 4주 자금 아래에 지난 예상과 실제 한 줄이 들어간다(기록 없으면 없음)", () => {
-    const h: History = { weeks: {}, months: {} };
-    const mh = withHistory(m, h, log);
-    expect(mh.fcCheck).toEqual({ made: ago(7), on: m.asOf, predicted: m.fourWeeks.opening - 1_000_000, actual: m.fourWeeks.opening });
-    expect(renderCeoWeek(mh, st)).toContain("지난 예상과 실제");
-    expect(renderCeoWeek(withHistory(m, h), st)).not.toContain("지난 예상과 실제");
+  it("대표 보고 네 가지에는 지난 예상과 실제의 오차를 적지 않는다(사용자 2026-12-30). 본인 화면의 정확도 표에만 있다", () => {
+    const now = weekSnap(m, st), h: History = { weeks: { a: { ...now, payDate: ago(5), asOf: ago(7), fc: { [m.asOf]: m.fourWeeks.opening - 1_000_000 } } }, months: {} };
+    const mh = withHistory(m, h);
+    expect(accuracyNote(m, log, h)).toContain("예상 정확도");
+    for (const doc of [renderCeoWeek(mh, st), renderCeoMonth(mh, st), renderCeoYear(mh, st), renderTeam(mh, m.teams[0]!.id)]) expect(doc).not.toMatch(/지난 예상과 실제|예상보다|오차/);
   });
 });
 

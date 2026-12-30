@@ -286,14 +286,6 @@ function payTable(m: ReportModel, st: ViewState, pj: Projection) {
 /** "2026-11" → "2026-11-30" */
 /** 보고 기간 끝: 그 달 말일, 기준일이 그보다 앞이면 기준일. */
 export const periodEnd = (mo: string, asOf: string) => (monthEnd(mo) < asOf ? monthEnd(mo) : asOf);
-/** 지난 예상과 실제 한 줄(사용자 2026-12-02 승인, 제안 18): 지난 예상이 얼마나 맞았는지 대표가 함께 본다. 기록이 없으면 내지 않는다. */
-export function fcLine(m: ReportModel): string {
-  const f = m.fcCheck;
-  if (!f) return "";
-  const d = f.actual - f.predicted;
-  const r = f.predicted ? `, 오차 ${pct(Math.abs(d) / Math.abs(f.predicted), 1)}` : "";
-  return `지난 예상과 실제: ${md(f.made)}에 예상한 ${md(f.on)} 잔액 ${eokT(f.predicted)}, 실제 ${eokT(f.actual)}${d === 0 ? "(예상과 같음)" : `(예상보다 ${eokT(Math.abs(d))} ${d > 0 ? "많음" : "적음"}${r})`}.`;
-}
 /** 앞으로 4주 날마다 잔액 그림: 대표 주간 보고와 자금 화면이 함께 쓴다. */
 export function fourWeekChart(m: ReportModel, pj: Projection): string {
   const lowI = pj.days.findIndex((d) => d.date === pj.low.date);
@@ -327,7 +319,7 @@ function weekFlow(m: ReportModel, pj: Projection): string {
     { name: "차주 이월", kind: "tot", cells: [...ws.map((w, i) => bal(figE(`fw-w${i}`, w.end))), bal(eok(end.end))] },
   ], "s5") + (none ? "" : cashDayBars({ days: pj.days, low: pj.low, minCash: m.minCash })) +
     (!none && end.endExp !== end.end ? remark(`추정 입출금 포함 시 ${weekName(end.from)} 주말 잔액 ${eokT(end.endExp)}.`) : "") +
-    taxAfterWeeks(m, end.to) + (fcLine(m) ? remark(fcLine(m)) : "");
+    taxAfterWeeks(m, end.to);
 }
 
 /** 주간 외상매출금: 연체 건별(거래처명은 줄임표 없이 전체, 사용자 2026-12-02) + 계산서 미발행 합계(건별은 본인 확인표·경영관리 보고, 사용자 2026-11-30). */
