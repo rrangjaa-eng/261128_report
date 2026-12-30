@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { makeHandler } from "../app.mjs";
 import { INBOX } from "../worklog.mjs";
-import { ASK, makeInboxRun, RUN_WAIT } from "../inbox-run.mjs";
+import { FIRE_TEXT, ASK, makeInboxRun, RUN_WAIT } from "../inbox-run.mjs";
 
 const T0 = Date.parse("2031-01-15T05:00:00.000Z"), iso = (ms) => new Date(ms).toISOString(), MIN = 60_000;
 const SESSION = "https://claude.ai/code/session_abc";
@@ -43,7 +43,8 @@ describe("지금 읽기", () => {
     expect(w.fires[0].url).toBe("https://api.anthropic.com/v1/claude_code/routines/trig_x/fire");
     expect(w.fires[0].method).toBe("POST");
     expect(w.fires[0].headers).toMatchObject({ authorization: "Bearer K", "anthropic-version": "2023-06-01" });
-    expect(w.fires[0].body).toBe("{}");   // 메일·개인 정보를 보내지 않는다
+    expect(JSON.parse(w.fires[0].body)).toEqual({ text: FIRE_TEXT });   // 단추로 시작했다는 말만 보낸다(메일·개인 정보 없음)
+    expect(FIRE_TEXT).toMatch(/「지금 읽기」 단추로 시작.*정기 실행이 아/);
     expect(await w.run.state(iso(T0 - MIN))).toEqual({ on: true, state: "reading", askedAt: iso(T0), url: SESSION });
     expect((await w.run.state(iso(T0 + MIN))).state).toBe("idle");
     w.now += RUN_WAIT; expect((await w.run.state(iso(T0 - MIN))).state).toBe("late");
