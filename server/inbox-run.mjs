@@ -1,5 +1,5 @@
 // 업무일지 「지금 읽기」(사용자 2026-12-30 「메일과 드라이브를 읽어오는 것도 내가 추가로 버튼을 눌러서」):
-// 메일·드라이브를 읽는 Claude 예약 작업(docs/worklog-inbox.md) 하나를 지금 한 번 더 시작하게 한다. 서버가 메일·드라이브를 직접 읽지 않고, 보내는 자료도 없다.
+// 메일·드라이브를 읽는 Claude 예약 작업(docs/worklog-inbox.md) 하나를 지금 한 번 더 시작하게 한다. 서버가 메일·드라이브를 직접 읽지 않고, 단추로 시작했다는 말(FIRE_TEXT)만 보낸다.
 // 열쇠(INBOX_RUN_KEY)는 그 작업을 시작하는 것만 된다. 화면으로 내보내지 않는다.
 // 시작하기 전에 버킷 worklog/inbox-ask.json 에 누른 때를 먼저 적는다: 두 번 누르거나 두 기기에서 눌러도 한 번만 시작하고, 새로고침해도 읽는 중인지 안다.
 import { INBOX, isObj, makeJsonStore } from "./worklog.mjs";
@@ -7,6 +7,8 @@ import { INBOX, isObj, makeJsonStore } from "./worklog.mjs";
 export const ASK = "worklog/inbox-ask.json";
 /** 누른 뒤 이만큼 지나도 다 읽지 못했으면 다시 누를 수 있다. */
 export const RUN_WAIT = 20 * 60_000;
+/** 작업에 함께 보내는 말. 이것이 없으면 작업은 지시문에 적힌 정기 시각에 시작한 줄 안다(2026-12-30 결과 글에 「정기 실행」이라고 적음). */
+export const FIRE_TEXT = "업무일지 「지금 읽기」 단추로 시작했습니다(08:20·18:40 정기 실행이 아닙니다). 할 일은 같습니다.";
 const FIRE_WAIT = 15_000;   // 화면이 기다리는 30초(web/src/askServer.ts) 안에 답한다
 
 const time = (v) => (typeof v === "string" ? Date.parse(v) : NaN);
@@ -70,7 +72,7 @@ export function makeInboxRun({ bucket, token, key: rawKey, routine, fetchFn = gl
       let r;
       try {
         r = await fetchFn(`https://api.anthropic.com/v1/claude_code/routines/${encodeURIComponent(routine)}/fire`, {
-          method: "POST", headers: { authorization: `Bearer ${key}`, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: "{}",
+          method: "POST", headers: { authorization: `Bearer ${key}`, "anthropic-version": "2023-06-01", "content-type": "application/json" }, body: JSON.stringify({ text: FIRE_TEXT }),
           redirect: "error", signal: AbortSignal.timeout(FIRE_WAIT) });
       } catch { return unsure(); }
       if (!r.ok) {
