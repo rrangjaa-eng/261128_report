@@ -6,6 +6,7 @@ import { makeLawProxy } from "./lawwatch.mjs";
 import { makeCloudSave, makeCloudRead, makeCloudSig, metadataToken, SNAPSHOT_NAME } from "./cloudsave.mjs";
 import { makeInboxRead, makeWorklogStore } from "./worklog.mjs";
 import { makeAccountStore } from "./accounts.mjs";
+import { makeInboxRun } from "./inbox-run.mjs";
 import { makeTransferMade } from "./transfer-made.mjs";
 import { makeDocStore } from "./docs.mjs";
 import { makeSavedValues } from "./savedvalues.mjs";
@@ -39,6 +40,8 @@ const latestSig = bucket ? makeCloudSig({ bucket, token }) : undefined;
 const worklog = bucket ? makeWorklogStore({ bucket, token }) : undefined;
 // 업무일지 메일·드라이브 초안 칸(읽기만).
 const inbox = bucket ? makeInboxRead({ bucket, token }) : undefined;
+// 「지금 읽기」: 메일·드라이브 예약 작업을 시작하는 열쇠와 작업 번호(배포가 넣음). 열쇠가 없으면 단추만 꺼진다.
+const inboxRun = bucket ? makeInboxRun({ bucket, token, key: process.env.INBOX_RUN_KEY || "", routine: process.env.INBOX_ROUTINE || "" }) : undefined;
 // 거래처 계좌도 같은 버킷 accounts/ 에(지급 화면 이체 파일용).
 const accounts = bucket ? makeAccountStore({ bucket, token }) : undefined;
 // 이체 파일을 만들기 직전에 먼저 적는 기록도 같은 버킷 transfer/ 에(두 PC 동시에 만들기 막기).
@@ -47,4 +50,4 @@ const transferMade = bucket ? makeTransferMade({ bucket, token }) : undefined;
 const docs = bucket ? makeDocStore({ bucket, token }) : undefined;
 // 본인이 정한 값을 최신본·기록에서 꺼내기(브라우저 저장소를 지워도 되살림).
 const saved = bucket ? makeSavedValues({ bucket, token }) : undefined;
-createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest, latestSig, saved, planlog, inbox, docs, transferMade })).listen(port, () => console.log(`listening on ${port}`));
+createServer(makeHandler({ check, root, lawOc, law: makeLawProxy({ oc: lawOc, referer: SITE }), save, worklog, accounts, latest, latestSig, saved, planlog, inbox, inboxRun, docs, transferMade })).listen(port, () => console.log(`listening on ${port}`));

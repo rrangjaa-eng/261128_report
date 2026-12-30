@@ -48,6 +48,7 @@ import { putReport, shownReport } from "./reportMerge";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
+import { askRun, newLines, runHtml, runState, type InboxRun } from "./inboxRun";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { calHtml, continueOf, listHtml, PAST0, pastAt, pastFind, pastHtml } from "./pastPart";
 import { findWords } from "../find";
@@ -135,14 +136,33 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   /** 메일·드라이브 초안(inbox.ts). 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. 못 읽으면 앞서 읽은 목록을 두고 알린다. */
   let briefs: Digest[] = [];   // 월간·연간 업무 보고의 글 초안
   let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0, readAt: string | undefined;   // readAt: 메일·드라이브를 어디까지 다 읽었나
-  async function loadInbox() {
-    if (Date.now() - inboxAt < 600_000) return;
+  let run: InboxRun | null = null, runBusy = false, runMsg = "", runFrom: InboxItem[] | null = null, runTimer = 0, inboxTurn = 0;   // 「지금 읽기」(inboxRun.ts). runFrom: 읽기 시작할 때 있던 줄(새 줄을 세려고)
+  const runNow = () => runState(run, readAt, Date.now());
+  async function loadInbox(now = false) {
+    if (!now && runNow() !== "reading" && Date.now() - inboxAt < 600_000) return;
     inboxAt = Date.now();
-    const x = await readInbox(opts.fetchFn);
+    const turn = ++inboxTurn, seen = () => JSON.stringify([runLine(), inboxBad, inbox]), was = seen(), x = await readInbox(opts.fetchFn);
+    if (turn !== inboxTurn) return;   // 더 늦게 시작한 읽기가 있으면 그 답만 쓴다
     inboxBad = !x;
-    if (x) { inbox = x.items; readAt = x.readAt; briefs = x.briefs; } else inboxAt = 0;
+    if (x) { inbox = x.items; readAt = x.readAt; briefs = x.briefs; run = x.run ?? null; } else inboxAt = 0;
+    const s = runNow();
+    if (s === "reading") { runFrom ??= inbox; clearTimeout(runTimer); runTimer = window.setTimeout(() => void loadInbox(true), 20_000); }
+    else if (s === "idle" && runFrom) { runMsg = newLines(runFrom, inbox); runFrom = null; }
     if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
+    if (now && was === seen()) return;   // 읽는 중에 되풀이해 볼 때는 달라진 것이 있을 때만 다시 그린다
     if (briefs.length && location.hash.startsWith("#log") && part() === "report") render(); else showAsks();
+  }
+  const runLine = () => runHtml({ run, readAt, now: Date.now(), busy: runBusy, msg: runMsg });
+  /** 지금 읽기: 예약 작업을 시작하고, 다 읽을 때까지 20초마다 다시 본다. */
+  async function readNow() {
+    if (runBusy) return;
+    runBusy = true; runMsg = ""; showAsks();
+    const r = await askRun(opts.fetchFn);
+    runBusy = false; runMsg = r.msg;
+    if (r.run) { run = r.run; runFrom = inbox; }
+    showAsks();
+    await loadInbox(true);
+    if (!r.run && runNow() === "reading") { runMsg = ""; showAsks(); }   // 답은 못 받았지만 시작돼 있음
   }
   /** 자금계획 등록(planentry.ts): 서버의 자금계획 줄 기록에서. 기록은 「자금계획 변동」과 한 번 받아 함께 쓴다. 못 받으면 앞서 받은 것을 둔다. */
   let plans: PlanEntry[] | null = null, plansOf: unknown = null, planBad = false;
@@ -373,7 +393,7 @@ ${resBox(3)}</div></details>
       return `<li${off ? ' class="wl-off"' : ""}><span class="wl-date wl-dt">${md(c.date)} ${seoulHm(c.at)}</span><span class="wl-text">${esc(c.label)}${off ? ` <span class="wl-tag">보고에서 뺌</span>` : ""}</span><span class="wl-acts"><button type="button" class="tool-btn" data-ev="${esc(c.id)}">일지로</button>${off ? `<button type="button" class="link-btn" data-evback="${esc(c.id)}">다시 셈</button>` : `<button type="button" class="link-btn" data-evx="${esc(c.id)}" title="업무 보고에서 뺌(목록엔 남음)">안 씀</button>`}</span></li>`; };
     const body = tView === "site" ? (cand.length ? `<ul class="wl-list" data-long="site">${cand.map(evLi).join("")}</ul>` : `<p class="meta">${sayHtml(`최근 30일 동안 일지로 옮기지 않은 사이트 기록이 없습니다. 이체 파일·대표 보고 인쇄·경영관리 보고 인쇄·대표 보고 고침을 하면 여기에 뜹니다.`)}</p>`)
       : `<form class="wl-one" id="wl-log-add" data-keep="log"><input name="text" autocomplete="off" aria-label="한 일 적기" placeholder="한 일 한 줄, 예: 카드 증빙 확인"><button type="submit" class="tool-btn primary">적기</button></form>
-${loaded || !tried ? "" : `<p class="meta">${sayHtml(`적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.`)}</p>`}${!inboxBad ? "" : `<p class="meta">${sayHtml(`메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.`)}</p>`}${!planBad ? "" : `<p class="meta">${sayHtml(`자금계획 기록을 읽지 못해 새로 등록한 자금계획이 빠졌을 수 있습니다. 잠시 뒤 업무일지를 다시 열면 새로 읽습니다.`)}</p>`}${askDaysHtml(offAsks(rows))}${askHtml(rows, getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">${sayHtml(`오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.`)}</p>`}`;
+${loaded || !tried ? "" : `<p class="meta">${sayHtml(`적어 둔 일지를 읽지 못해 전표·승인·메일 초안을 보이지 않습니다. 새로고침하면 다시 읽습니다.`)}</p>`}${!inboxBad ? "" : `<p class="meta">${sayHtml(`메일·드라이브 초안을 읽지 못했습니다. 업무일지를 다시 열면 새로 읽습니다.`)}</p>`}${!planBad ? "" : `<p class="meta">${sayHtml(`자금계획 기록을 읽지 못해 새로 등록한 자금계획이 빠졌을 수 있습니다. 잠시 뒤 업무일지를 다시 열면 새로 읽습니다.`)}</p>`}${loaded || !tried ? runLine() : ""}${askDaysHtml(offAsks(rows))}${askHtml(rows, getLedger())}${mine.length ? `<h3 class="wl-h3">오늘 적은 일 ${cnt(mine.length)}건</h3>${logList(mine, ctx(), "time")}` : `<p class="meta">${sayHtml(`오늘 적은 일이 없습니다. 한 줄만 적어도 하루가 끝납니다.`)}</p>`}`;
     return `<div class="wl-cols wl-day2"><section class="block"><div class="block-head"><h2>할 일</h2><span class="count">${cnt(L.shown.length)}건${L.overdue.length ? ` · <span class="bad">기한 지남 ${cnt(L.overdue.length)}</span>` : ""}</span></div>${todoHtml(wl, t)}${tidyHtml()}</section>
 <section class="block">${seg("오늘", [["list", "오늘 일지", tView === "list"], ["site", `사이트에서 한 일 ${cnt(cand.length)}`, tView === "site"]], "data-tview")}${body}</section></div>`;
   }
@@ -852,6 +872,7 @@ ${fixed ? `<p class="meta">반복 업무의 기한(${td.due ? md(td.due) : "—"
         await saved;
       }
     }
+    else if (ds.inboxrun !== undefined) await readNow();
     else if (ds.evx) { await commit(setEvOff(wl, [ds.evx], true, now), "업무 보고에서 뺐습니다(목록엔 남음)."); }
     else if (ds.evback) { await commit(setEvOff(wl, [ds.evback], false, now), ds.evback.startsWith("초안|") ? "확인할 줄로 되돌렸습니다." : "다시 셉니다."); }
     else if (ds.aset) { const [id, area] = ds.aset.split("|") as [string, Area]; await commit(setArea(id, area, now), `분야를 ${area}(으)로 정했습니다. 같은 표현은 다음부터 이 분야로 정합니다.`); }
@@ -1101,7 +1122,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); void loadInbox(); void loadPlans(); note = "";
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); if (!runFrom) runMsg = ""; void loadInbox(); void loadPlans(); note = "";
     if (part() === "write") closeDrawer(true);
     if (!["write", "past"].includes(part()) && openId && !forms.has(el, openId)) openId = null;   // 고치던 글이 있으면 돌아왔을 때 펼친 채로
     render(); } });
