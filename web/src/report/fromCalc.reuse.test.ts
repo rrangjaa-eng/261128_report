@@ -40,13 +40,14 @@ const caps = (): Captures => ({
 } as Captures);
 const opts = { minCash: 100, targets: { d1: 1000 }, loanDue: null, loanState: null, manualOut: null };
 
+// forecastWeeks 가 2인 까닭: 이번 주 4주와 다음 지급 주 4주(2026-12-30)를 한 번씩. 다시 만들어도 더 늘지 않는다.
 describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함께 씀", () => {
   it("같은 자료로 본인 확인표 뒤 월간 보고를 만들면 프로젝트·예상 입금·예산·차입금·자금 전망은 한 번만 센다", () => {
     const c = caps();
     for (const k of Object.keys(calls)) delete calls[k];
     buildOwn(c, "20261204", opts);
     buildOwn(c, "20261204", { ...opts, focus: "month" });
-    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 2 });
   });
   it("함께 써도 월간 보고·본인 확인표 숫자는 따로 만든 것과 같다", () => {
     const c = caps();
@@ -70,14 +71,14 @@ describe("본인 확인표 → 월간 보고: 달과 상관없는 계산은 함�
     for (const k of Object.keys(calls)) delete calls[k];
     buildOwn(c, "20261204", { ...opts, fixes: f });
     buildOwn(c, "20261204", { ...opts, fixes: { ...f, seen: { "minus:x": { at } }, invoices: { P1: { answer: "done", sig: "x", at } } } });
-    expect(calls).toEqual({ gapClues: 2, minusBalances: 2, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+    expect(calls).toEqual({ gapClues: 2, minusBalances: 2, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 2 });
   });
   it("최소 보유현금만 바꾸면 장부를 다시 훑지 않는다", () => {
     const c = caps();
     for (const k of Object.keys(calls)) delete calls[k];
     buildOwn(c, "20261204", opts);
     buildOwn(c, "20261204", { ...opts, minCash: 7 });
-    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 1 });
+    expect(calls).toEqual({ gapClues: 1, minusBalances: 1, projectResults: 1, expectedInflows: 1, budgetOutlook: 1, loanBooks: 1, forecastMonths: 1, forecastWeeks: 2 });
   });
   it.each(Object.entries({
     trades: { B: { code: "1", name: "A", at } }, projects: { P1: { proNum: "7", at } }, payDates: { q1: { date: "20261218", at } }, planPairs: { "pay:q1": { key: "k", at } }, vouchers: { "pay:q1": { key: "20261120-2", at } },

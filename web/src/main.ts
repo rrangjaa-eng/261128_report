@@ -220,7 +220,7 @@ addEventListener("hashchange", () => { if ((monthShown() || listShown()) && ckMo
 for (const id of ["page-today", "report"]) document.getElementById(id)!.addEventListener("click", (e) => {
   const t = e.target as HTMLElement, a = t.closest<HTMLAnchorElement>("a[data-basis]"), row = t.closest("table.rck tr[data-ck]");
   if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-    const b = reportPage.basis(a.closest("#check-month") || (id === "report" && sideKind() === "month") ? "month" : "week", a.dataset.basis!);
+    const b = a.closest(".report-doc, .ex-side") ? reportPage.basisHere(a.dataset.basis!) : reportPage.basis(a.closest("#check-month") || (id === "report" && sideKind() === "month") ? "month" : "week", a.dataset.basis!);
     if (b && openProofHtml(b.title, `<div class="mgdoc ck-proof">${b.html}</div><p class="proof-go"><a class="btn sm" href="${a.getAttribute("href")!}">근거 보고서 전체 보기</a></p>`, [])) e.preventDefault();
   } else if (row && !t.closest("a") && !getSelection()?.toString()) row.querySelector<HTMLAnchorElement>("a")?.click();
 });

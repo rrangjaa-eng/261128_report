@@ -21,6 +21,9 @@ import { renderOwn } from "./views";
 import { plRows, renderPl } from "./plSheet";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, linkToOwn } from "./docs";
 import { checkBody } from "./checkSheet";
+import { nextWeekModel } from "./nextWeek";
+import { buildTaxes } from "../closing/taxes";
+import { chosenExtras, everyExtra, readExtras, type ExtraCtx } from "./extras";
 import { chkRef, collectFigures, refsIn } from "./format";
 import { renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam } from "./mgmtDocs";
 import { closingForecast, isFridayPlanOut, isRough, reqExpId, takenReqIds, projectFourWeeks, projectBudget, projectRates, hasBudget, profitOf, preTaxOf, ledgerRevenue, ledgerCost, ledgerProfit } from "./derive";
@@ -48,7 +51,7 @@ export function evidenceOffScreen(m: Pick<ReportModel, "evidence" | "projects" |
   return Object.keys(m.evidence).filter((k) => !(proj.has(k) || prev.has(k) || ar.has(k) || /^(in|out)-/.test(k)));
 }
 /** fixes·minCash·targets: 사이트에서 본인이 정한 값. 본인 확인표·대표 보고와 같은 값으로 점검하게 꼭 넘긴다(클라우드 백업의 checkFixes 등). */
-export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; targetsByYear?: Record<string, Record<string, number>>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; closingAnswers?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
+export function auditAll(all: Captures, T: string, opts: { fixes?: CheckFixes | null; minCash?: number | null; targets?: Record<string, number>; targetsByYear?: Record<string, Record<string, number>>; payoutChecks?: unknown; loanDue?: unknown; loanState?: unknown; manualOut?: unknown; closingAnswers?: unknown; /** 저장된 「보고서에 넣을 항목」(직접 넣은 기한) */ extras?: unknown; pagesOut?: Record<string, string> } = {}): AuditRow[] | null {
 const fixes = opts.fixes ?? emptyFixes(), minCash = opts.minCash ?? null, targets = opts.targets, loanDue = readLoanDue(opts.loanDue), loanState = readLoanState(opts.loanState), manualOut = readManualOut(opts.manualOut);
 const R: AuditRow[] = [];
 const Y = T.slice(0, 4);
@@ -366,9 +369,15 @@ tryR("본인-check", () => pages["본인-check"]! + m.checks.map((c) => checkBod
 const ownIds = refsIn(Object.entries(pages).filter(([k]) => k.startsWith("본인-")).map(([, h]) => h).join(""));
 const lost = new Map<string, Set<string>>();   // 보고서마다 근거 줄이 없어 뗀 링크. 뗀 뒤의 글만 보면 늘 통과한다
 const linked = (k: string, h: string, x: ReportModel) => { const off = new Set<string>(); lost.set(k, off); return linkToOwn(h, x, m, (r) => ownIds.has(r), (r) => off.add(r)); };   // 사이트처럼(reportPage.ts)
-tryR("대표 주간", () => linked("대표 주간", (renderCeoWeek as any)(m, st), m));
-if (mm) tryR("대표 월간", () => linked("대표 월간", (renderCeoMonth as any)(mm, st), mm!));
-tryR("대표 연간", () => linked("대표 연간", (renderCeoYear as any)(m, st), m));
+// 골라 넣는 항목은 고른 것과 상관없이 모두 넣어 본다(고르지 않은 항목이 점검에서 빠지지 않게).
+const store = everyExtra(readExtras(opts.extras)), filings = buildTaxes(all, T, closing.schedule, fixes)?.calendar ?? null;
+const ex: ExtraCtx = { filings, dates: store.dates, hints: [], projects: m.projects };
+const ceo = { 주간: () => renderCeoWeek(m, st, chosenExtras(store, "week", m, ex)), 월간: () => renderCeoMonth(mm!, st, chosenExtras(store, "month", mm!, ex)), 연간: () => renderCeoYear(m, st, chosenExtras(store, "year", m, ex)) };
+tryR("대표 주간", () => linked("대표 주간", ceo.주간(), m));
+const nx = nextWeekModel(m, m, st);   // 다음 지급 주(예상): 이번 주 모델에서 한 주 굴린 것
+if (nx) tryR("대표 다음 지급 주", () => linked("대표 다음 지급 주", renderCeoWeek(nx, st, chosenExtras(store, "week", nx, ex)), nx));
+if (mm) tryR("대표 월간", () => linked("대표 월간", ceo.월간(), mm!));
+tryR("대표 연간", () => linked("대표 연간", ceo.연간(), m));
 for (const tm of mm?.teams ?? []) tryR("팀-" + tm.name, () => linked("팀-" + tm.name, (renderTeam as any)(mm, tm.id), mm!));
 const vals = closingValues(closing, closingAns);   // 사이트처럼 서류의 「쓴 값」과 「정한 값」 표까지 그린다
 for (const [part] of PARTS) tryR("결산-" + part, () => renderClosing(closing, { part, values: vals }));
@@ -428,11 +437,12 @@ for (const c of m.checks) if (!R.some((r) => r.table === "자료 점검 / " + c.
 // ── 경영관리 보고: 대표 보고의 누르는 숫자 = 건별 근거 합계(원 단위) ──
 {
   const st = { added: new Set<string>() };
-  const ctx = (ceo: ReturnType<typeof collectFigures>["figs"]) => ({ ceo, edits: [], missing: own.missing });
+  const ctx = (ceo: ReturnType<typeof collectFigures>["figs"]) => ({ ceo, edits: [], missing: own.missing, extras: { store, ctx: ex } });
   const screens: [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }][] = [
-    ["주간", () => renderCeoWeek(m, st), (c) => renderMgmtWeek(m, st, c)],
-    ...(mm ? [["월간", () => renderCeoMonth(mm, st), (c: ReturnType<typeof ctx>) => renderMgmtMonth(mm, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]] : []),
-    ["연간", () => renderCeoYear(m, st), (c) => renderMgmtYear(m, c)],
+    ["주간", ceo.주간, (c) => renderMgmtWeek(m, st, c)],
+    ...(nx ? [["다음 지급 주", () => renderCeoWeek(nx, st, chosenExtras(store, "week", nx, ex)), (c: ReturnType<typeof ctx>) => renderMgmtWeek(nx, st, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]] : []),
+    ...(mm ? [["월간", ceo.월간, (c: ReturnType<typeof ctx>) => renderMgmtMonth(mm, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]] : []),
+    ["연간", ceo.연간, (c) => renderMgmtYear(m, c)],
     ...m.teams.map((t) => [`팀장 ${t.name}`, () => renderTeam(m, t.id), (c: ReturnType<typeof ctx>) => renderMgmtTeam(m, t.id, c)] as [string, () => string, (c: ReturnType<typeof ctx>) => { rec: { ok: boolean; ref: string }[] }]),
   ];
   for (const [k, ceoF, mgF] of screens) {

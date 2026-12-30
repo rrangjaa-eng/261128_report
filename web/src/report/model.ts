@@ -47,6 +47,10 @@ export interface FourWeeks {
   opening: Won;                                   // 오늘 아침 잔액(계좌 합)
   /** 통장 잔액을 모른다(시산표 없음): opening 0 은 자리만 채운 값이다. 잔액으로 보이거나 판단에 쓰지 않는다. */
   noBalance?: true;
+  /** 어림 예상까지 넣었을 때의 시작 잔액(다음 지급 주에서만 opening 과 다르다). */
+  openingExp?: Won;
+  /** 아직 오지 않은 다음 지급 주를 미리 센 것(nextWeek.ts): opening 이 어떻게 나왔는지. today = 장부 잔액, in·out = 이번 지급일(payDate)이 든 주 끝(until)까지의 입금·출금 예정, lines = 그 건별 줄. */
+  ahead?: { payDate: string; until: string; today: Won; in: Won; out: Won; lines: { date: string; label: string; sign: "+" | "−"; amount: Won }[] };
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
@@ -262,6 +266,8 @@ export interface ReportModel {
   // 대표 주간
   payouts: Payout[];
   fourWeeks: FourWeeks;
+  /** 다음 지급일의 출금과 그 주부터 4주(주간 「다음 지급 주 · 예상」의 재료, nextWeek.ts). 이번 주와 같은 규칙으로 만든다. 지난 보고면 없음. */
+  nextPay?: Pick<FourWeeks, "payDate" | "weeks" | "flows" | "expected" | "plan"> & { payouts: Payout[]; unplannedRequests: PaymentRequest[]; unreadRequests: UnreadRequest[] };
   /** 직접 넣은 예정 이체(calc/transfers.ts). 날짜 YYYY-MM-DD, 통장 이름. state: done = 장부에 들어옴(앞뒤 3일), past = 예정일 지남, todo = 아직.
    *  금요일 출금 표에 그날 todo 인 것만 줄로 보인다. 출금 합계·잔액에는 넣지 않는다(사용자 카드 2026-12-17). */
   plannedTransfers: { id: string; date: string; from: string; to: string; amount: number; state: "done" | "past" | "todo" }[];

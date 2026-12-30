@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { reportBlocks, planReceivedOn } from "./gate";
 import { planChanges } from "./changes";
 import { renderCeoMonth, renderCeoWeek } from "./docs";
+import { renderMgmtWeek } from "./mgmtDocs";
 import { makeSample as sampleModel } from "../mock/sample";
 import type { Captures } from "../localstore";
 import type { PlanFlow } from "./model";
@@ -86,5 +87,22 @@ describe("자금계획 받은 날(받은 때 한 곳)", () => {
     expect(planReceivedOn(c)).toBe("20261201");
     expect(planReceivedOn({ wehago_plan_detail: { label: "x", parts: { 진단: { at: "2026-12-09T00:00:00Z", rows: [] } } } })).toBeNull();
     expect(planReceivedOn({})).toBeNull();
+  });
+});
+
+// 전주 보고 대비 변동 내역의 순서(사용자 2026-12-30 「그렇게 바꿔」): 입금 예정을 먼저, 출금 예정을 다음에, 그 안에서 큰 순.
+describe("전주 보고 대비 변동 내역 순서", () => {
+  const ch = (key: string, kind: "들어옴" | "나감", diff: number) => ({ key, kind, label: `곳${key}`, before: 0, after: Math.abs(diff), diff, early: 0 });
+  // planChanges 가 주는 차례(증감 큰 순): 출금 90 · 입금 80 · 출금 70 · 입금 60 · 출금 50 · 입금 40 · 입금 30
+  const xs = [ch("1", "나감", -90e6), ch("2", "들어옴", 80e6), ch("3", "나감", -70e6), ch("4", "들어옴", 60e6), ch("5", "나감", -50e6), ch("6", "들어옴", 40e6), ch("7", "들어옴", 30e6)];
+  const order = (html: string) => [...html.matchAll(/곳(\d)/g)].map((v) => v[1]).filter((v, i, a) => a.indexOf(v) === i).join("");
+  const st = { added: new Set<string>() };
+  it("대표 보고: 증감이 큰 5건을 고른 뒤 입금, 출금 순으로 묶는다(큰 출금이 밀려나지 않음)", () => {
+    const html = renderCeoWeek({ ...sampleModel(), planChanges: xs }, st), t = html.slice(html.indexOf("전주 보고 대비 변동 내역"));
+    expect(order(t.slice(0, t.indexOf("7건 계")))).toBe("24135");
+  });
+  it("경영관리 보고 근거: 같은 순서로 모두", () => {
+    const html = renderMgmtWeek({ ...sampleModel(), planChanges: xs }, st, { ceo: new Map(), edits: [], missing: [] } as never).html, t = html.slice(html.indexOf('data-basis="w-changes"') >= 0 ? html.lastIndexOf("지난주 보고보다 바뀐 일정") : 0);
+    expect(order(t)).toBe("2467135");
   });
 });

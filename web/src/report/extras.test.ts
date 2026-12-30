@@ -31,7 +31,7 @@ describe("보고서에 넣을 항목", () => {
   it("자금 표: 잔액에서 다음 달 말까지 예정 출금·세금·선수금 원가 몫을 빼고 고정비 개월 수로 끝난다", () => {
     const [, html] = chosenExtras(setExtra(readExtras(null), "usable", "month", true), "month", m, ctx)[0]!;
     expect(chosenExtras(setExtra(readExtras(null), "usable", "month", true), "month", { ...m, usable: { ...m.usable!, amount: -1, months: -0.1 } }, ctx)[0]![1]).not.toContain("개월분");
-    for (const s of ["8억 6,000만", "−1억", "−1억 1,000만", "−4억", "2억 5,000만", "2.8개월분", "추정 1건", "1/31까지 확정 1건", "예정 출금에 든 6,000만"]) expect(html).toContain(s);
+    for (const s of ["8억 6,000만", "−1억", "−1억 1,000만", "−4억", "2억 5,000만", "2.8개월분", "추정 1건", "1/31까지 확정 1건", "예정 출금에 든 6,000만"]) expect(html.replace(/<[^>]+>/g, "")).toContain(s);
   });
   it("끝난 행사 결산은 보고 달에서 끊은 장부가 아니라 지금 장부의 원가를 쓴다(승인 상태도 지금 것)", () => {
     const at = (cost: number) => [P("e", "2026-11-05", { done: true, actualRevenue: 200_000_000, actualCost: cost })];

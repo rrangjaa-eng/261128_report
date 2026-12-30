@@ -3,13 +3,13 @@
 // 고른 상태와 직접 넣은 기한은 reportExtras 에 저장한다(다음 보고에도 이어짐). 제출 확정한 보고는 저장된 문서라 바뀌지 않는다.
 import { cnt, eok, pct, pctPt, pctT, signedEok } from "../calc/money";
 import { profitPct } from "../calc/profit";
-import { endedEvents } from "../calc/ended";
-import { workload } from "../calc/workload";
+import { endedEvents, type Ended } from "../calc/ended";
+import { workload, type Workload } from "../calc/workload";
 import type { Filing } from "../closing/calendar";
-import { deadlines, type DeadlineHint, type OwnDate } from "../closing/deadlines";
+import { deadlines, type Deadline, type DeadlineHint, type OwnDate } from "../closing/deadlines";
 import type { ClientGroup } from "../calc/clientchange";
 import { clT, flowTable, grid, n, pjT, projName, remark } from "./docs";
-import { day, esc, md, month } from "./format";
+import { day, esc, figB, md, month } from "./format";
 import type { ReportModel } from "./model";
 import { howTable, type How, sayHtml } from "../calc/how";
 
@@ -24,11 +24,21 @@ interface Extra {
   /** 계산 방법(본인 화면에만). */
   how: How;
 }
-const less = (v: number) => (v ? eok(-v) : eok(0));
+/** 항목 표와 그 근거(extraBasis.ts)가 함께 쓰는 셈. 자료가 없으면 null(둘 다 빠짐). */
+export const workOf = (m: ReportModel, c: ExtraCtx): Workload | null => (m.past || m.fixedAvg === undefined ? null : workload(c.projects, m.asOf, m.fixedAvg));
+export const dueOf = (m: ReportModel, c: ExtraCtx): Deadline[] | null => (m.past || !c.filings ? null : deadlines({ asOf: m.asOf, filings: c.filings, loans: m.loans ?? [], dates: c.dates }));
+export const endedOf = (m: ReportModel, c: ExtraCtx): Ended => endedEvents(c.projects, m.lastMonth.month, m.asOf);
+/** 빼는 금액: 글은 「−」, 근거와 견주는 값은 그대로. */
+const less = (ref: string, v: number) => figB(ref, v, v ? eok(-v) : eok(0));
+const dif = (ref: string, v: number) => figB(ref, v, signedEok(v));
 const tr = (cells: string, cls = "") => `<tr${cls ? ` class="${cls}"` : ""}>${cells}</tr>`;
 const td = (s: string) => `<td>${s}</td>`;
 /** 덧붙일 한 줄: 있는 것만 이어서. 없으면 줄을 두지 않는다. */
 const notes = (...xs: (string | false | 0)[]) => { const t = xs.filter(Boolean).join(" "); return t ? remark(t) : ""; };
+
+/** 근거 항목 코드(부서·인상률). */
+export const cardRef = (code: string) => `x-card.${code || "none"}`;
+export const raiseRef = (rate: number) => `x-staff.raise${Math.round(rate * 1000)}`;
 
 export const EXTRAS: Extra[] = [
   { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["month"],
@@ -36,45 +46,46 @@ export const EXTRAS: Extra[] = [
     draw: (m) => {
       const u = m.usable;
       if (!u) return null;
-      const till = md(u.until), a = u.advance, cut = [a.prepaid ? `먼저 지급한 ${eok(a.prepaid)}` : "", a.pending ? `예정 출금에 든 ${eok(a.pending)}` : ""].filter(Boolean).join("·");
+      const till = md(u.until), a = u.advance, cut = [a.prepaid ? `먼저 지급한 ${figB("x-usable.prepaid", a.prepaid)}` : "", a.pending ? `예정 출금에 든 ${figB("x-usable.pending", a.pending)}` : ""].filter(Boolean).join("·");
       const tax = [`${till}까지 부가세·원천세·4대보험 등`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
       return { value: eok(u.amount), body: grid(["구분", "금액|n", "내용"], [
-        tr(td("통장 잔액") + n(eok(u.balance)) + td(`${md(m.asOf)} 장부 기준`)),
-        tr(td("예정 출금") + n(less(u.out)) + td(`${till}까지 확정 ${cnt(u.outs.filter((x) => !x.tax).length)}건, 입금 예정 제외`)),
-        tr(td("납부할 세금·보험료") + n(less(u.tax)) + td(tax)),
-        tr(td("선수금 중 원가로 나갈 금액") + n(less(u.held)) + td(!a.total ? "선수금 없음" : `선수금 ${eok(a.total)}의 ${pct(a.cost / a.total, 0)}${cut ? `에서 ${cut} 제외` : ""}`)),
-        tr(td("실제로 쓸 수 있는 자금") + n(eok(u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${eok(u.fixed)}${u.months > 0 ? `의 ${cnt(u.months, 1)}개월분` : ""}`), "tot"),
+        tr(td("통장 잔액") + n(figB("x-usable.balance", u.balance)) + td(`${md(m.asOf)} 장부 기준`)),
+        tr(td("예정 출금") + n(less("x-usable.out", u.out)) + td(`${till}까지 확정 ${cnt(u.outs.filter((x) => !x.tax).length)}건, 입금 예정 제외`)),
+        tr(td("납부할 세금·보험료") + n(less("x-usable.tax", u.tax)) + td(tax)),
+        tr(td("선수금 중 원가로 나갈 금액") + n(less("x-usable.held", u.held)) + td(!a.total ? "선수금 없음" : `선수금 ${figB("x-usable.advance", a.total)}의 ${pct(a.cost / a.total, 0)}${cut ? `에서 ${cut} 제외` : ""}`)),
+        tr(td("실제로 쓸 수 있는 자금") + n(figB("x-usable.total", u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${figB("x-usable.fixed", u.fixed)}${u.months > 0 ? `의 ${cnt(u.months, 1)}개월분` : ""}`), "tot"),
       ]) };
     } },
   { id: "workload", name: "앞으로 석 달 일감과 고정비", screens: ["month"],
     how: [["나누는 기준", "인트라넷에 등록된 행사를 시작 달로 나눔"], ["예상 이익", "사전 견적 − 예산(실행가와 견적 × 원가율 중 큰 쪽)"], ["고정비", "장부가 다 들어온 최근 3달 판관비 평균"], ["넣지 않은 것", "아직 등록되지 않은 일감, 이번 달"], ["자금 전망", "쓰지 않음"]],
     draw: (m, c) => {
-      if (m.past || m.fixedAvg === undefined) return null;
-      const w = workload(c.projects, m.asOf, m.fixedAvg);
+      const w = workOf(m, c);
+      if (!w) return null;
       const short = w.months.filter((x) => x.rate !== null && x.rate < 1), unknown = w.months.reduce((s, x) => s + x.unknown, 0);
       return { value: w.fixed === null ? `${cnt(w.months.reduce((s, x) => s + x.count, 0))}건` : short.length ? `${short.map((x) => month(x.month)).join("·")} 부족` : "고정비 충족",
         body: flowTable(["구분", ...w.months.map((x) => `${month(x.month, m.asOf.slice(0, 4))}|n`)], [
           { name: "등록 행사", cells: w.months.map((x) => `${cnt(x.count)}건`) },
-          { name: "예상 이익", cells: w.months.map((x) => eok(x.profit)) },
-          { name: "한 달 고정비", cells: w.months.map(() => (w.fixed === null ? "미확인" : eok(w.fixed))) },
+          { name: "예상 이익", cells: w.months.map((x) => figB(`x-workload.${x.month}`, x.profit)) },
+          { name: "한 달 고정비", cells: w.months.map(() => (w.fixed === null ? "미확인" : figB("x-workload.fixed", w.fixed))) },
           { name: "고정비 대비 비율", kind: "tot", cells: w.months.map((x) => pct(x.rate, 0)) },
         ], "ex3") + notes(unknown > 0 && `견적 또는 예산 미정 ${cnt(unknown)}건은 예상 이익에서 제외.`, w.noDate > 0 && `행사일 미정 ${cnt(w.noDate)}건 제외.`) };
     } },
   { id: "deadlines", name: "회사 기한", screens: ["month"],
     how: [["세금", "앞으로 석 달 안의 신고·납부 일정(결산·세금)"], ["차입금", "만기"], ["직접 넣은 기한", "아래에서 넣은 것"], ["순서", "날짜순"]],
     draw: (m, c) => {
-      if (m.past || !c.filings) return null;
-      const rows = deadlines({ asOf: m.asOf, filings: c.filings, loans: m.loans ?? [], dates: c.dates });
-      return { value: `${cnt(rows.length)}건`, body: rows.length ? grid(["기한", "내용", "할 일"], rows.map((r) => tr(`<td class="nowrap">${day(r.date)}</td>` + td(esc(r.what)) + td(esc(r.todo) || "—")))) : `<p class="none">석 달 안 기한 없음</p>` };
+      const rows = dueOf(m, c);
+      if (!rows) return null;
+      const go = (i: number, t: string) => (i ? t : figB("x-deadlines.count", rows.length, t));   // 금액이 없는 표라 첫 줄이 근거로 간다
+      return { value: `${cnt(rows.length)}건`, body: rows.length ? grid(["기한", "내용", "할 일"], rows.map((r, i) => tr(`<td class="nowrap">${go(i, day(r.date))}</td>` + td(esc(r.what)) + td(esc(r.todo) || "—")))) : `<p class="none">${go(0, "석 달 안 기한 없음")}</p>` };
     } },
   { id: "ended", name: "끝난 행사 결산", screens: ["month"],
     how: [["넣는 행사", "보고 달에 끝났고 관리팀 또는 팀장 승인으로 정산이 끝난 것"], ["금액", "장부 매출·원가·이익. 보고 달 뒤에 들어온 원가도 지금 장부까지 포함"], ["나머지", "정산 중 건수로만 셈"]],
     draw: (m, c) => {
-      const e = endedEvents(c.projects, m.lastMonth.month, m.asOf), team = new Map(m.teams.map((t) => [t.id, t.name]));
+      const e = endedOf(m, c), team = new Map(m.teams.map((t) => [t.id, t.name]));
       return { title: `${month(m.lastMonth.month)} 끝난 행사 결산`, value: e.loss ? `손실 ${cnt(e.loss)}건` : `${cnt(e.count)}건`,
         body: (e.rows.length ? grid(["프로젝트", "팀", "매출|n", "원가|n", "이익|n", "이익률|n"],
-          e.rows.map((r) => tr(td(pjT(projName(r.id, r.name), r.name)) + td(esc(team.get(r.teamId) ?? "—")) + n(eok(r.revenue)) + n(eok(r.cost)) + n(r.profit < 0 ? `<b>${eok(r.profit)}</b>` : eok(r.profit)) + n(pctPt(r.rate)))),
-          tr(`<td colspan="2">계 ${cnt(e.rows.length)}건</td>` + n(eok(e.total.revenue)) + n(eok(e.total.cost)) + n(eok(e.total.profit)) + n(pctPt(profitPct(e.total.revenue, e.total.profit))), "tot")) : `<p class="none">정산이 끝난 행사 없음</p>`) +
+          e.rows.map((r) => tr(td(pjT(projName(r.id, r.name), r.name)) + td(esc(team.get(r.teamId) ?? "—")) + n(figB(`x-ended.${r.id}.rev`, r.revenue)) + n(figB(`x-ended.${r.id}.cost`, r.cost)) + n(figB(`x-ended.${r.id}.profit`, r.profit, r.profit < 0 ? `<b>${eok(r.profit)}</b>` : undefined)) + n(pctPt(r.rate)))),
+          tr(`<td colspan="2">계 ${cnt(e.rows.length)}건</td>` + n(figB("x-ended.total.rev", e.total.revenue)) + n(figB("x-ended.total.cost", e.total.cost)) + n(figB("x-ended.total.profit", e.total.profit)) + n(pctPt(profitPct(e.total.revenue, e.total.profit))), "tot")) : `<p class="none">정산이 끝난 행사 없음</p>`) +
           notes(e.open > 0 && `정산 중 ${cnt(e.open)}건 제외.`) };
     } },
   { id: "card", name: "법인카드 사용", screens: ["month"],
@@ -83,8 +94,8 @@ export const EXTRAS: Extra[] = [
       const c = m.cardTeams;
       if (!c) return null;
       return { title: `${month(c.month)} 법인카드 사용`, value: eok(c.amount), body: grid(["부서", "사용 금액|n", "전월 대비|n", "가장 많이 늘어난 항목"],
-        c.depts.map((d) => tr(td(esc(d.name)) + n(eok(d.amount)) + n(signedEok(d.amount - d.before)) + td(d.up ? `${esc(d.up.name)} ${signedEok(d.up.diff)}` : "—"))),
-        tr(td("계") + n(eok(c.amount)) + n(signedEok(c.amount - c.before)) + td(""), "tot")) };
+        c.depts.map((d) => tr(td(esc(d.name)) + n(figB(cardRef(d.code), d.amount)) + n(dif(`${cardRef(d.code)}.diff`, d.amount - d.before)) + td(d.up ? `${esc(d.up.name)} ${dif(`${cardRef(d.code)}.up`, d.up.diff)}` : "—"))),
+        tr(td("계") + n(figB("x-card.total", c.amount)) + n(dif("x-card.total.diff", c.amount - c.before)) + td(""), "tot")) };
     } },
   { id: "clients", name: "고객 변화", screens: ["year"],
     how: [["견주는 기준", "장부 매출을 거래처 코드로 견줌"], ["신규", "올해만 매출이 있는 곳"], ["계속", "두 해 모두 매출이 있는 곳"], ["거래 없음", "작년에만 매출이 있는 곳"], ["기간", "작년은 1년 전체, 올해는 보고 기준일까지"], ["재작년", "장부가 있으면 매출도 보임. 재작년에만 매출이 있던 곳은 「작년부터 매출 없음」"]],
@@ -92,12 +103,12 @@ export const EXTRAS: Extra[] = [
       const c = m.clientChange;
       if (!c) return null;
       const who = (xs: string[]) => { const t = xs.slice(0, 3).join(", "); return t ? clT(esc(t), t) : "—"; };
-      const was2 = (v: number | undefined) => (c.old ? n(eok(v ?? 0)) : "");
-      const row = (name: string, g: ClientGroup) => tr(td(name) + n(`${cnt(g.n)}곳`) + was2(g.before2) + n(eok(g.before)) + n(eok(g.now)) + td(who(g.names)));
+      const yr = (id: string, g: { now: number; before: number; before2?: number }) => (c.old ? n(figB(`x-clients.${id}.before2`, g.before2 ?? 0)) : "") + n(figB(`x-clients.${id}.before`, g.before)) + n(figB(`x-clients.${id}.now`, g.now));
+      const row = (name: string, id: string, g: ClientGroup) => tr(td(name) + n(`${cnt(g.n)}곳`) + yr(id, g) + td(who(g.names)));
       return { value: `신규 ${cnt(c.added.n)} · 거래 없음 ${cnt(c.gone.n)}`, body: grid(["구분", "거래처|n", ...(c.old ? [`${+c.year - 2}년 매출|n`] : []), `${+c.year - 1}년 매출|n`, `${c.year}년 매출|n`, "주요 거래처"], [
-        row("신규", c.added), row("계속", c.kept), row("올해 거래 없음", c.gone), c.old?.n ? row("작년부터 매출 없음", c.old) : "",
-        c.rest.now || c.rest.before || c.rest.before2 ? tr(td("거래처 미확인") + n("—") + was2(c.rest.before2) + n(eok(c.rest.before)) + n(eok(c.rest.now)) + td("—")) : "",
-      ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n + (c.old?.n ?? 0))}곳`) + was2(c.before2) + n(eok(c.before)) + n(eok(c.now)) + td(""), "tot")) };
+        row("신규", "added", c.added), row("계속", "kept", c.kept), row("올해 거래 없음", "gone", c.gone), c.old?.n ? row("작년부터 매출 없음", "old", c.old) : "",
+        c.rest.now || c.rest.before || c.rest.before2 ? tr(td("거래처 미확인") + n("—") + yr("rest", c.rest) + td("—")) : "",
+      ].filter(Boolean), tr(td("계") + n(`${cnt(c.added.n + c.kept.n + c.gone.n + (c.old?.n ?? 0))}곳`) + yr("all", c) + td(""), "tot")) };
     } },
   { id: "staff", name: "인원과 급여", screens: ["year"],
     how: [["자료", "장부의 직원 급여(계정 802~805)와 급여 전표의 사원 수"], ["보이는 범위", "회사 합계만. 직원별 금액은 없음"], ["인상 금액", "올해 월평균 급여 합계 × 12 × 인상률"], ["채용 금액", "1인당 한 달 급여 × 12"]],
@@ -109,12 +120,12 @@ export const EXTRAS: Extra[] = [
         flowTable(["구분", ...ys.map((x) => `${x.y}년|n`)], [
           { name: "집계 기간", cells: ys.map((x) => `${cnt(x.v.months)}개월`) },
           { name: "월평균 인원", cells: ys.map((x) => `${cnt(x.v.heads, 1)}명`) },
-          { name: "급여 합계", cells: ys.map((x) => eok(x.v.total)) },
-          { name: "1인당 한 달 급여", cells: ys.map((x) => eok(x.v.perHead)) },
+          { name: "급여 합계", cells: ys.map((x) => figB(`x-staff.${x.y}.total`, x.v.total)) },
+          { name: "1인당 한 달 급여", cells: ys.map((x) => figB(`x-staff.${x.y}.perHead`, x.v.perHead)) },
         ], "ex1") +
         flowTable(["인상·채용 시", "연간 증가액|n"], [
-          ...s.raise.map((r) => ({ name: `급여 ${pctT(r.rate)} 인상`, cells: [signedEok(r.amount)] })),
-          { name: "평균 급여로 1명 채용", cells: [signedEok(s.hire)] },
+          ...s.raise.map((r) => ({ name: `급여 ${pctT(r.rate)} 인상`, cells: [dif(raiseRef(r.rate), r.amount)] })),
+          { name: "평균 급여로 1명 채용", cells: [dif("x-staff.hire", s.hire)] },
         ], "ex1") +
         notes("임원 급여, 회사 부담 보험료, 퇴직금 제외.", ...unknown.map((x) => `${x.y}년 ${cnt(x.v.unknown)}개월은 인원 미확인으로 제외.`)) };
     } },
@@ -165,7 +176,12 @@ export function setExtra(s: ExtraStore, id: ExtraId, screen: ExtraScreen, yes: b
   return { ...s, on: yes ? { ...rest, [slot(id, screen)]: true } : rest };
 }
 
+/** 항목마다 넣을 수 있는 보고에 모두 넣은 상태: 고르지 않은 항목의 근거를 열 때와 전수 점검(selfaudit.ts)이 쓴다. */
+export const everyExtra = (s: ExtraStore): ExtraStore => ({ ...s, on: Object.fromEntries([...SLOTS].map((k) => [k, true as const])) });
+
 // ───────── 그리기 ─────────
+/** 보고서에 넣기로 고른 항목, 본인이 정한 차례대로(근거 묶음도 이 차례). */
+export const chosenIds = (s: ExtraStore, screen: ExtraScreen): ExtraId[] => inOrder(s, screen).filter((x) => s.on[slot(x.id, screen)]).map((x) => x.id);
 /** 보고서에 넣을 [제목, 표], 본인이 정한 차례대로. 보고서 맨 끝 항목으로 이어진다(docs.ts items). */
 export function chosenExtras(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx): [title: string, body: string][] {
   return inOrder(s, screen).filter((x) => s.on[slot(x.id, screen)]).flatMap((x) => { const d = x.draw(m, c); return d ? [[d.title ?? x.name, d.body] as [string, string]] : []; });

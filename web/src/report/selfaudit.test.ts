@@ -54,6 +54,12 @@ describe("표 × 규칙 전수 점검", () => {
     expect(r.detail).toMatch(/^1건/);
     expect(r.status).toBe("통과");
   });
+  it("골라 넣는 항목도 모두 넣어 그리고, 경영관리 보고 대조에 함께 넣는다(고르지 않은 항목은 대조가 빠지던 원인)", () => {
+    const pagesOut: Record<string, string> = {}, r = auditAll(caps, "20261130", { pagesOut })!;
+    expect(pagesOut["대표 월간"]).toContain("실제로 쓸 수 있는 자금");
+    const row = r.find((x) => x.table === "경영관리 보고 / 월간")!, figs = new Set([...pagesOut["대표 월간"]!.matchAll(/data-basis="([^"]+)"/g)].map((x) => x[1]));
+    expect(figs.has("x-usable")).toBe(true); expect(row.status, row.detail).toBe("통과");
+  });
   it("자료가 없으면 null", () => {
     expect(auditAll({} as Captures, "20261130")).toBeNull();
   });
