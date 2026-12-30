@@ -17,7 +17,7 @@ import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine,
 import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { job } from "../slowly";
-import { startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
+import { taxName, startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
 import { AR_DAYS, arId, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
@@ -789,7 +789,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     month: isoM(m.month), in: m.inflow + sIn, out: m.outflow + sOut, end: endOn.get(iso(endOfMonth(m.month)))!, expIn: rIn, expOut: rOut,
     events: [
       ...mf.loanMatches.filter((x) => monthOf(x.due) === m.month).map((x) => ({ date: iso(x.due), kind: "대출 상환" as const, label: x.tradeName, amount: x.amount })),
-      ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: t.label ?? (t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`), amount: t.amount! })),
+      ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: taxName(t), amount: t.amount! })),
     ],
     // 자금계획 줄이 하나도 없는 달은 '계획 없음'(실제 2026-11-30: 계획은 12~2월뿐인데 3·4월이 다 있는 것처럼 보였음).
     complete: planGot.has(m.month) && planMonths.has(m.month), ...(planMonths.has(m.month) ? {} : { noPlan: true }), ...(planMonths.has(m.month) && !planInMonths.has(m.month) && m.inflow + sIn === 0 ? { noIn: true as const } : {}),

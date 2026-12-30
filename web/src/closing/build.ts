@@ -314,7 +314,7 @@ function* closingBase(c: Captures, stored: ClosingAnswers, today: string, ext: C
     const tg = ext.teamTargets?.[String(st.year)] ?? null;
     const target = tg ? Object.entries(tg).filter(([k, v]) => !k.includes(":") && typeof v === "number" && v > 0).reduce((n, [, v]) => n + (v as number), 0) || null : null;
     const o: ReportOutlook = { ...yearOutlook({ ytd: { revenue: st.revenue, operating: st.operating }, remain, target }), target, year: st.year, basis: st.to, method: remain.method,
-      projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null };
+      projects: remain.projects.map((p) => ({ code: p.code, revenue: p.revenue, cost: p.cost })), prev: null, from: { revenue: st.revenue, cogs: st.cogs, sga: st.sga, remain } };
     return o;
   })();
   // 올해 매출 한 값 = 올해 전망의 연말 매출(확정 + 확보). 법인세 예상·감면·중소기업 판단·신용평가가 모두 이것을 쓴다(따로 셈하지 않음).

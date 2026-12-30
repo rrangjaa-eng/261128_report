@@ -32,5 +32,10 @@ describe("cardByTeam (법인카드 팀별·항목별)", () => {
     const pay = [{ ...line(d, "pay", "26200", 500, 0), tradeCode: "9", tradeName: "비씨_1234" }, { ...line(d, "pay", "83100", 1, 0), deptCode: "1", deptName: "팀1" }, line(d, "pay", "10300", 0, 501)];
     expect(cardByTeam([...use("202601", "1", "81100", 100), ...refund, ...pay], "2026-01")!.amount).toBe(60);
   });
+  it("부서마다 항목별 줄을 함께 준다, 줄 합 = 부서 금액", () => {
+    const d = cardByTeam([...use("202512", "1", "81100", 100), ...use("202601", "1", "81100", 30), ...use("202601", "1", "81200", 50)], "2026-01")!.depts[0]!;
+    expect(d.accounts).toEqual([{ code: "81200", name: "계정81200", now: 50, before: 0 }, { code: "81100", name: "계정81100", now: 30, before: 100 }]);
+    expect([d.amount, d.before]).toEqual([80, 100]);
+  });
   it("두 달 모두 카드 전표가 없으면 0원 표를 만들지 않는다", () => expect(cardByTeam([], "2026-01")).toBeNull());
 });

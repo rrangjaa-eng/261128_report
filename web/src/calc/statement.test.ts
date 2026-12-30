@@ -41,7 +41,10 @@ describe("결산표(시산표 잔액)", () => {
     expect(statementRows(trial, null, [], "20261201")).toBeNull();
   });
   it("작년 말 자산·부채 총계", () => {
-    expect(trialTotals(trial)).toEqual({ assets: 1700, liabilities: 1000 });
+    const t = trialTotals(trial)!;
+    expect(t).toMatchObject({ assets: 1700, liabilities: 1000 });
+    expect(t.rows.filter((r) => /자산$/.test(r.section)).reduce((s, r) => s + r.amount, 0)).toBe(1700);
+    expect(t.rows.every((r) => /(자산|부채)$/.test(r.section))).toBe(true);
     expect(trialTotals(null)).toBeNull();
   });
 });

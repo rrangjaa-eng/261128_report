@@ -5,7 +5,7 @@ import { plRows } from "./profit";
 import { cardOf } from "./recurring";
 import { addMonths } from "./util";
 
-export interface CardTeam { code: string; name: string; amount: number; before: number; /** 지난달보다 가장 많이 늘어난 계정. 늘어난 것이 없으면 null. */ up: { name: string; diff: number } | null }
+export interface CardTeam { code: string; name: string; amount: number; before: number; /** 지난달보다 가장 많이 늘어난 계정. 늘어난 것이 없으면 null. */ up: { name: string; diff: number } | null; /** 항목(계정)별 줄, 큰 순. 줄 합 = amount·before. */ accounts: { code: string; name: string; now: number; before: number }[] }
 export interface CardMonth { month: string; depts: CardTeam[]; amount: number; before: number }
 
 /** lines = 작년 + 올해 분개장(1월에는 작년 12월과 견줌). 두 달 모두 카드 전표가 없으면 null. */
@@ -38,8 +38,8 @@ export function cardByTeam(lines: JournalLine[], month: string): CardMonth | nul
   }
   if (!by.size) return null;
   const depts = [...by].map(([code, d]): CardTeam => {
-    const as = [...d.accounts.values()], top = as.map((a) => ({ name: a.name, diff: a.now - a.before })).sort((x, y) => y.diff - x.diff)[0]!;
-    return { code, name: d.name, amount: as.reduce((s, a) => s + a.now, 0), before: as.reduce((s, a) => s + a.before, 0), up: top.diff > 0 ? top : null };
+    const as = [...d.accounts].map(([code, a]) => ({ code, ...a })).sort((x, y) => y.now - x.now || y.before - x.before), top = as.map((a) => ({ name: a.name, diff: a.now - a.before })).sort((x, y) => y.diff - x.diff)[0]!;
+    return { code, name: d.name, amount: as.reduce((s, a) => s + a.now, 0), before: as.reduce((s, a) => s + a.before, 0), up: top.diff > 0 ? top : null, accounts: as };
   }).sort((a, b) => b.amount - a.amount);
   return { month, depts, amount: depts.reduce((s, d) => s + d.amount, 0), before: depts.reduce((s, d) => s + d.before, 0) };
 }

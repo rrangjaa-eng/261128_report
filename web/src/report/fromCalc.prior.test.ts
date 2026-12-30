@@ -245,7 +245,7 @@ describe("재작년(2025)과의 비교", () => {
     const m = buildOwn(c, "20270112", { minCash: null })!.model;
     expect(m.prevYear2).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 }, same: { until: "2025-01-12", revenue: 300, cost: 0 } });
     expect(m.prevYear2!.months.map((x) => x.revenue - x.cost)).toEqual([300, 0, -100, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(m.statement!.prevEnd2).toEqual({ assets: 800, liabilities: 0 });
+    expect(m.statement!.prevEnd2).toMatchObject({ assets: 800, liabilities: 0 });
     expect(m.projectsPrev2).toMatchObject({ year: "2025", rows: [{ code: "P9", revenue: 300, cost: 100 }] });
     expect(m.evidence["projp2-P9"]!.reduce((a, l) => a + l.amount, 0)).toBe(200);
   });
@@ -264,7 +264,7 @@ describe("재작년(2025)과의 비교", () => {
   it("1월에 낸 2026년 연간 보고에도 2025년이 작년 칸으로 나온다(12월에 보던 그대로)", () => {
     const m = buildOwn(c, "20270112", { minCash: null, focus: "month", until: "20261231" })!.model;
     expect(m.prevYear).toMatchObject({ year: 2025, full: { revenue: 300, cost: 100 } });
-    expect(m.statement!.prevEnd).toEqual({ assets: 800, liabilities: 0 });
+    expect(m.statement!.prevEnd).toMatchObject({ assets: 800, liabilities: 0 });
     expect(m.prevYear2).toBeNull();
   });
 });

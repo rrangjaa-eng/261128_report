@@ -225,6 +225,8 @@ export function loanMaturities(loans: RawRow[], from: string, to: string): LoanR
 
 // ── 세금 납부 ─────────────────────────────────────────────
 
+/** 세금 한 건의 이름: 납부처 이름이 있으면 그것, 없으면 종류와 기간. */
+export const taxName = (t: Pick<TaxItem, "label" | "kind" | "period">) => t.label ?? (t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`);
 export interface TaxItem {
   id: string; kind: "vat" | "wht"; period: string; due: string;
   amount: number | null;
@@ -584,12 +586,11 @@ export function taxPayments(lines: JournalLine[], plan: PlanItem[], asOf: string
       settle({ id: `tax:vat:${y}Q${q}`, kind: "vat", period: `${y}Q${q}`, due: due25, amount, evidence, how, ...(accrued !== undefined ? { accrued } : {}) });
     }
   }
-  const nameOf = (i: TaxItem) => i.label ?? (i.kind === "vat" ? `부가세 ${i.period}` : `원천세 등 ${i.period}`);
   const events: CashEvent[] = items.filter((i) => i.status === "added").map((i) => ({
-    id: i.id, date: i.due, direction: "out", amount: i.amount!, source: "tax", label: nameOf(i), ...(i.how ? { how: i.how } : {}),
+    id: i.id, date: i.due, direction: "out", amount: i.amount!, source: "tax", label: taxName(i), ...(i.how ? { how: i.how } : {}),
   }));
   const expected: CashEvent[] = items.filter((i) => i.status === "unknown" && (i.estimate ?? i.accrued) !== undefined).map((i) => ({
-    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${nameOf(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", basis: i.estimate !== undefined ? "rough" : "soFar", ...(i.how ? { how: i.how } : {}),
+    id: `${i.id}:accrued`, date: i.due, direction: "out", amount: (i.estimate ?? i.accrued)!, source: "tax", label: `${taxName(i)} (${i.estimate !== undefined ? "어림, 직전 달 실제 기준" : "기간 중, 지금까지 쌓인 금액"})`, cat: "세금", basis: i.estimate !== undefined ? "rough" : "soFar", ...(i.how ? { how: i.how } : {}),
   }));
   return { items, events, expected };
 }
