@@ -1,6 +1,6 @@
 // 골라 넣는 항목 일곱 가지와 연말 전망·재무 상태·차입금의 근거 묶음(사용자 카드 2026-12-30 「빠진 10가지 모두 붙이기」).
 // 셈은 다시 하지 않는다: 대표 보고 표를 낸 그 계산(모델, extras.ts 의 workOf·dueOf·endedOf)의 건별 줄을 더해 다시 낸 합을 대표 보고 숫자와 대조한다(항목 코드 x-…, format.ts figB).
-import { howTable } from "../calc/how";
+import { howTable, linesOf } from "../calc/how";
 import { opProfitCogs } from "../calc/profit";
 import { amt, cnt, eokT, pct, pctPt, pctT, signedAmt, signedEokT, wonT } from "../calc/money";
 import { profitPct } from "../calc/profit";
@@ -56,7 +56,7 @@ function usableBasis(m: ReportModel): string {
   }, () => ({ sum: wonT(left),
     say: `통장 잔액 ${eokT(bal)}에서 ${till}까지 나갈 금액 ${eokT(out)}, 세금·보험료 ${eokT(tax)}, 선수금 중 원가로 나갈 금액 ${eokT(held)}을 빼면 <b>${eokT(left)}</b>입니다.${top(big?.name, big?.amount)}`,
     asks: [ask("들어올 금액은 왜 넣지 않았나요?", "입금은 늦어질 수 있어 이미 있는 자금만 셌습니다."), ask("선수금은 왜 빼나요?", "먼저 받은 금액이라 앞으로 그 행사의 원가로 나갑니다. 전액이 아니라 원가로 나갈 몫만 뺐습니다."),
-      ...(u.taxRough || u.taxUnknown ? [ask("세금 금액은 확정인가요?", [...(u.taxRough ? [`추정 금액이 ${cnt(u.taxRough)}건 있습니다.`] : []), ...(u.taxUnknown ? [`금액을 몰라 빼지 못한 것이 ${cnt(u.taxUnknown)}건 있습니다.`] : [])].join(" "))] : [])] }));
+      ...(u.taxRough || u.taxUnknown ? [ask("세금 금액은 확정인가요?", linesOf(u.taxRough ? `추정 금액이 ${cnt(u.taxRough)}건 있습니다.` : "", u.taxUnknown ? `금액을 몰라 빼지 못한 것이 ${cnt(u.taxUnknown)}건 있습니다.` : ""))] : [])] }));
 }
 
 function workBasis(m: ReportModel, c: ExtraCtx): string {
