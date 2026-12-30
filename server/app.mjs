@@ -35,7 +35,7 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
 // law: 조문 중계(lawwatch.mjs, 등록한 사이트 주소를 Referer 로). lawOc: 확장(이 PC)이 대신 받을 때 쓸 OC.
 // save: 모은 자료를 본인 버킷에 두기(cloudsave.mjs). 없으면 /api/save 는 503.
 // saved·latestSig: 본인이 정한 값 꺼내기(savedvalues.mjs)·최신본 지문. 없으면 404(올려 둔 것 없음). 503은 서버가 바쁠 때도 오므로 「없음」으로 쓰지 않는다.
-export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox, docs, transferMade }) {
+export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, latest, latestSig, saved, planlog, inbox, inboxRun, docs, transferMade }) {
   const base = normalize(root + sep);
   // 지금 올라가 있는 화면의 판 = index.html 이 부르는 첫 스크립트 이름(내용이 바뀌면 vite 가 이름을 바꾼다). 켜 둔 창이 자기 것과 견준다(web/src/newBuild.ts).
   let build;
@@ -60,6 +60,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     if (url.pathname === "/api/accounts") return storeRequest(req, res, accounts, "계좌");
     if (url.pathname === "/api/transfer-made") return storeRequest(req, res, transferMade, "이체 파일 기록");
     if (url.pathname === "/api/docs" && req.method === "POST") return docRequest(req, res, docs, url.searchParams);
+    if (url.pathname === "/api/worklog-inbox/run") return inboxRunRequest(req, res, inboxRun);
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "허용되지 않은 요청입니다.");
     // 올려 둔 최신 자료(읽기만): 확장이 없는 기기에서 보기용. 본인 확인(check)을 지난 요청만 여기까지 온다.
     if (url.pathname === "/api/latest") {
@@ -79,11 +80,11 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
       const r = url.pathname === "/api/saved-points" ? await saved.points() : await saved.get(url.searchParams.get("name") || "");
       return send(res, r.status || 200, JSON.stringify(r), TYPES[".json"]);
     }
-    // 업무일지 메일·드라이브 초안(worklog.mjs makeInboxRead): 읽기만.
+    // 업무일지 메일·드라이브 초안(worklog.mjs makeInboxRead): 읽기만. run = 「지금 읽기」 상태(inbox-run.mjs).
     if (url.pathname === "/api/worklog-inbox") {
       if (!inbox) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
-      const r = await inbox.get();
-      return send(res, r.status, JSON.stringify(r), TYPES[".json"]);
+      const r = await inbox.get(), run = await inboxRun?.state(r.data?.readAt);
+      return send(res, r.status, JSON.stringify({ ...r, ...(run ? { run } : {}) }), TYPES[".json"]);
     }
     // 회사 서류(docs.mjs): 목록과 파일 열기.
     if (url.pathname === "/api/docs" || url.pathname === "/api/docs/file") {
@@ -136,7 +137,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
   }
 }
 
-// 쓰는 요청의 막이와 본문 읽기 한 곳(/api/save·/api/worklog·/api/accounts·/api/transfer-made·/api/docs). 막으면 답을 보내고 null.
+// 쓰는 요청의 막이와 본문 읽기 한 곳(/api/save·/api/worklog·/api/worklog-inbox/run·/api/accounts·/api/transfer-made·/api/docs). 막으면 답을 보내고 null.
 // 다른 사이트가 본인 로그인으로 몰래 보내지 못하게: 직접 붙이는 머리글(남의 사이트는 사전 확인에서 막힘)과 같은 출처만.
 async function readBody(req, res, max, ready, what = "") {
   const fail = (status, error) => { send(res, status, JSON.stringify({ error }), TYPES[".json"]); return null; };
@@ -173,6 +174,14 @@ async function storeRequest(req, res, store, what, format = 0) {
   if (format && !(Number(req.headers["x-worklog-format"]) >= format)) return send(res, 426, JSON.stringify({ error: "이 창은 새 판이 나오기 전에 열어 둔 창입니다. 새로 고치면 적은 것까지 합쳐 저장합니다" }), json);
   const r = await store.put(body.toString("utf8"), req.headers["x-store-generation"] ?? req.headers["x-worklog-generation"]);
   return answer(r);
+}
+
+// 메일·드라이브 지금 읽기(inbox-run.mjs): 예약 작업을 시작하는 것만. 보낸 본문은 쓰지 않는다.
+async function inboxRunRequest(req, res, inboxRun) {
+  if (req.method !== "POST") return send(res, 405, JSON.stringify({ error: "허용되지 않은 요청" }), TYPES[".json"]);
+  if (!(await readBody(req, res, 1000, inboxRun))) return;
+  const r = await inboxRun.start();
+  send(res, r.status, JSON.stringify(r), TYPES[".json"]);
 }
 
 // 모은 자료 백업(cloudsave.mjs)
