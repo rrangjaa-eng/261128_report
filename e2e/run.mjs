@@ -505,6 +505,7 @@ async function withExtension(vp) {
   });
   if (vp.name === "pc") await movedBox(page, log, vp);
   if (vp.name === "pc") await longTables(page, log, vp);
+  if (vp.name === "pc") await wheelAfterMove(page, log, vp);
   else { await moreRows(page, log, vp); await keepSight(page, log, vp); }
   await printAllRows(page, log, vp);
   await tailFollow(page, log, vp);
@@ -724,6 +725,32 @@ async function movedBox(page, log, vp) {
       if (!r) problems.push(`${from} → 자료 점검: 스크롤 칸이 없음`);
       else if (r.end > r.win || r.roll !== "auto") problems.push(`${from} → 자료 점검: 칸 아래 끝 ${r.end}px 이 화면(${r.win}px) 밖 ${JSON.stringify(r)}`);
     }
+  });
+}
+
+/** 다른 화면을 다녀온 뒤에도 목록 위에서 휠이 먹는지(사용자 2026-12-30 「스크롤바에 커서를 대고 해야 목록이 아래로 내려가」).
+ *  본인 확인표 상자(#own)는 화면마다 옮겨 달린다. 떠난 자리에 스크롤 칸이 생기면 돌아왔을 때 두 겹이 되어 안쪽 칸이 휠을 붙잡는다. */
+async function wheelAfterMove(page, log, vp) {
+  await step(`다른 화면을 다녀온 뒤 휠 · ${vp.name}`, page, log, async (problems) => {
+    await page.setViewportSize({ width: vp.width, height: 540 });
+    const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(350); };
+    const boxes = () => page.evaluate(() => { const b = [...document.querySelectorAll("main .fit-scroll")].filter(visible), x = b[0]?.getBoundingClientRect(); return { n: b.length, over: b.some((e) => e.scrollHeight > e.clientHeight + 1), top: Math.max(0, ...b.map((e) => e.scrollTop)), x: x && x.left + x.width / 2, y: x && x.top + x.height / 2 }; });
+    const SLOTS = ["#today/todo", "#money/cash", "#money/in", "#money/req", "#results/pl", "#results/proj", "#results/clients", "#data/checks"];
+    let rolled = 0;
+    for (const h of SLOTS) {
+      await go(h);
+      await go(h.startsWith("#money") ? "#results/proj" : "#money/cash");   // 상자가 다른 쪽으로 떠났다가
+      await go(h);                                                            // 돌아온다
+      await page.evaluate(() => document.querySelectorAll("main .fit-scroll").forEach((e) => { e.scrollTop = 0; }));
+      const a = await boxes();
+      // 할 일 화면은 상자와 할 일 목록이 나란해 바깥 칸 하나만 구른다(17-mockup.css 가 안쪽을 풀어 둠)
+      if (h !== "#today/todo" && a.n !== 1) problems.push(`${h}: 스크롤 칸이 ${a.n}겹(1겹이어야 함)`);
+      if (!a.over) continue;
+      await page.mouse.move(a.x, a.y); await page.mouse.wheel(0, 100);
+      await page.waitForFunction(() => [...document.querySelectorAll("main .fit-scroll")].some((e) => e.scrollTop > 0), null, { timeout: 1500 }).then(() => { rolled++; }, () => problems.push(`${h}: 다른 화면을 다녀오면 목록 위에서 휠을 굴려도 내려가지 않음`));
+    }
+    if (rolled < 3 && !problems.length) problems.push(`휠을 굴려 본 화면이 ${rolled}곳뿐(가짜 자료가 짧아 검사가 비었음)`);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
   });
 }
 
