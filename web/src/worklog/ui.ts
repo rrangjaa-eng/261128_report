@@ -48,7 +48,7 @@ import { putReport, shownReport } from "./reportMerge";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
-import { applyAsk, askRun, NO_WATCH, runHtml, runStep, type Watch } from "./inboxRun";
+import { applyAsk, askRun, lookAgain, NO_WATCH, runHtml, runStep, type Watch } from "./inboxRun";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { calHtml, continueOf, listHtml, PAST0, pastAt, pastFind, pastHtml } from "./pastPart";
 import { findWords } from "../find";
@@ -147,7 +147,9 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
     if (x) { inbox = x.items; readAt = x.readAt; briefs = x.briefs; } else inboxAt = 0;
     watch = runStep(watch, x, Date.now());
     clearTimeout(runTimer);
-    if (reading()) runTimer = window.setTimeout(() => void loadInbox(true), 20_000);
+    const wait = lookAgain(watch, Date.now());
+    if (wait) runTimer = window.setTimeout(() => void loadInbox(true), wait);
+    if (x && !x.run) inboxAt = 0;   // 상태만 못 읽었으면 다시 열 때 바로 읽는다
     if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
     if (now && was === seen()) return;   // 읽는 중에 되풀이해 볼 때는 달라진 것이 있을 때만 다시 그린다
     if (briefs.length && location.hash.startsWith("#log") && part() === "report") render(); else showAsks();

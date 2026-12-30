@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readInbox } from "./inbox";
-import { applyAsk, askRun, NO_WATCH, runHtml, runStep, type InboxRun, type Watch } from "./inboxRun";
+import { applyAsk, askRun, lookAgain, NO_WATCH, runHtml, runStep, type InboxRun, type Watch } from "./inboxRun";
 
 const T0 = Date.parse("2031-01-15T05:00:00.000Z"), at = (m: number) => new Date(T0 + m * 60_000).toISOString(), MIN = 60_000;
 const run = (state: InboxRun["state"], m?: number): InboxRun => ({ on: true, state, ...(m === undefined ? {} : { askedAt: at(m) }) });
@@ -27,6 +27,17 @@ describe("지금 읽기 상태 넘김", () => {
     const a = step(pressed, run("reading", 0), ["a"]);
     expect(runStep(a, null, T0 + 19 * MIN).run?.state).toBe("reading");
     expect(runStep(a, null, T0 + 20 * MIN).run?.state).toBe("late");
+  });
+  it("20분이 지난 뒤에도 이따금 다시 보아, 늦게 끝난 읽기를 알린다", () => {
+    const a = step(pressed, run("reading", 0), ["a"]), late = runStep(a, null, T0 + 20 * MIN);
+    expect(lookAgain(a, T0)).toBe(20_000); expect(lookAgain(late, T0 + 20 * MIN)).toBe(60_000);
+    expect(step(late, run("idle", 0), ["a", "b"], at(1)).msg).toContain("새 줄 1건");
+    expect(lookAgain(late, T0 + 180 * MIN)).toBeNull(); expect(lookAgain({ ...NO_WATCH, run: run("idle") }, T0)).toBeNull();
+    const opened = step(NO_WATCH, run("late", 0), ["a"]);   // 늦어진 뒤에 연 창
+    expect(lookAgain(opened, T0 + 30 * MIN)).toBe(60_000); expect(step(opened, run("idle", 0), ["a", "b"], at(1)).msg).toContain("새 줄 1건");
+  });
+  it("시작하지 못한 것을 지우지도 못했으면 까닭을 읽는 중 글로 덮지 않는다", () => {
+    expect(step(applyAsk(NO_WATCH, { run: run("reading", 0), msg: "까닭" }), run("reading", 0), ["a"]).msg).toBe("까닭");
   });
   it("오래 걸려 다시 눌렀는데 시작하지 못하면 그 까닭이 남는다", () => {
     const late = step(step(pressed, run("reading", 0), ["a"]), run("late", 0), ["a"]), failed = applyAsk(late, { run: null, msg: "까닭" });
@@ -75,6 +86,7 @@ describe("지금 읽기 누르기", () => {
   it("답 없음과 실패를 가려 말한다", async () => {
     expect((await askRun(server({ status: 200, unsure: true, run: run("reading", 0) }).f)).msg).toContain("답을 받지 못");
     expect(await askRun(server({ status: 502, error: "열쇠가 맞지 않습니다" }, 502).f)).toEqual({ run: null, msg: "읽기를 시작하지 못했습니다. 열쇠가 맞지 않습니다." });
+    expect(await askRun(server({ status: 502, error: "까닭", run: run("reading", 0) }, 502).f)).toEqual({ run: run("reading", 0), msg: "읽기를 시작하지 못했습니다. 까닭." });
     expect((await askRun((async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch)).msg).toContain("인터넷");
   });
   it("초안과 함께 읽는 중인지도 읽고, 링크는 claude.ai 만", async () => {

@@ -50,11 +50,11 @@ export function makeInboxRun({ bucket, token, key: rawKey, routine, fetchFn = gl
       const r = await ask.get();
       return r.status === 200 ? runOf(r.data, readAt) : null;
     },
-    /** → {status: 200, run, already?(이미 읽는 중), unsure?(시작됐는지 모름)} | {status, error} */
+    /** → {status: 200, run, already?(이미 읽는 중), unsure?(시작됐는지 모름)} | {status, error, run?(적은 때를 못 지워 아직 누를 수 없음)} */
     async start() {
       if (!on) return { status: 503, error: "예약 작업을 시작하는 열쇠가 아직 없습니다" };
       const [was, box] = await Promise.all([ask.get(), inbox.get()]);
-      if (was.status !== 200) return { status: 502, error: "저장 칸을 읽지 못했습니다. 잠시 뒤 다시 누르세요" };
+      if (was.status !== 200 || box.status !== 200) return { status: 502, error: "저장 칸을 읽지 못했습니다. 잠시 뒤 다시 누르세요" };
       const readAt = box.data?.readAt, already = (d) => { const run = runOf(d, readAt); return run.state === "reading" ? { status: 200, already: true, run } : null; };
       const busy = already(was.data);
       if (busy) return busy;
@@ -77,7 +77,8 @@ export function makeInboxRun({ bucket, token, key: rawKey, routine, fetchFn = gl
         console.error(`메일·드라이브 지금 읽기: Claude 답 ${r.status}`);
         if (UNSURE(r.status)) return unsure();
         const why = WHY[r.status] ?? "Claude 쪽에서 시작하지 못했습니다. 잠시 뒤 다시 누르세요";
-        return { status: 502, error: (await clear(mark.generation)) ? why : `${why}. 단추는 ${RUN_WAIT / 60_000}분 뒤에 다시 켜집니다` };
+        if (await clear(mark.generation)) return { status: 502, error: why };
+        return { status: 502, error: `${why}. 단추는 ${RUN_WAIT / 60_000}분 뒤에 다시 켜집니다`, run: runOf(mine, readAt) };
       }
       const run = runOf({ askedAt, url: (await r.json().catch(() => ({})))?.claude_code_session_url }, readAt);
       if (run.url) await write({ ...mine, url: run.url }, mark.generation);   // 못 적어도 읽기는 이미 시작됐다(진행 주소만 빠짐)

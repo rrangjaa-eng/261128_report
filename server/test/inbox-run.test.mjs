@@ -26,7 +26,8 @@ function world({ fire = () => ({ ok: true, status: 200, json: async () => ({ cla
       if (w.lostReply) { w.lostReply--; throw new Error("끊김"); }
       return { ok: true, status: 200, json: async () => ({ generation: String(gen) }) };
     }
-    const cur = store.get(decodeURIComponent(u.pathname.split("/o/")[1]));
+    const name = decodeURIComponent(u.pathname.split("/o/")[1]), cur = store.get(name);
+    if (w.noInbox && name === INBOX) return { ok: false, status: 503, text: async () => "" };
     return cur ? { ok: true, status: 200, headers: new Map([["x-goog-generation", String(cur.gen)]]), text: async () => cur.text } : { ok: false, status: 404, headers: new Map(), text: async () => "" };
   };
   w.run = makeInboxRun({ bucket: "b", token: async () => "T", key, routine, fetchFn, now: () => new Date(w.now) });
@@ -92,7 +93,14 @@ describe("지금 읽기", () => {
     const bad = () => ({ ok: false, status: 401, json: async () => ({}) }), a = world({ fire: () => { a.failPuts = 1; return bad(); } });
     expect((await a.run.start()).status).toBe(502); expect((await a.run.state()).state).toBe("idle");
     const b = world({ fire: () => { b.failPuts = 9; return bad(); } });
-    expect((await b.run.start()).error).toContain("20분 뒤");
+    const r = await b.run.start();
+    expect(r.error).toContain("20분 뒤"); expect(r.run).toMatchObject({ state: "reading", askedAt: iso(T0) });   // 화면이 까닭을 읽는 중 글로 덮지 않게
+  });
+  it("초안 칸만 못 읽으면 다 읽었는지 모르므로 「이미 읽는 중」이라 하지 않고 알린다", async () => {
+    const w = world();
+    await w.run.start(); w.now += 3 * MIN; w.read(T0 + MIN); w.noInbox = true;
+    const r = await w.run.start();
+    expect(r.status).toBe(502); expect(r).not.toHaveProperty("already"); expect(w.fires).toHaveLength(1);
   });
   it("버킷에 먼저 적지 못하면 시작하지 않는다", async () => {
     const w = world(); w.down = true;
