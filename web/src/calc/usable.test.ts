@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { advanceHeld, usableCash } from "./usable";
 import { prepayments } from "./prepaid";
-import type { TaxItem } from "./cashflow";
+import type { CashEvent, TaxItem } from "./cashflow";
 import type { JournalLine } from "./journal";
 import { line } from "./testdata";
 
 const L = (d: string, v: string, a: string, dr: number, cr: number, code: string | null, trade = "0000000007"): JournalLine => ({ ...line(d, v, a, dr, cr), projectCode: code, tradeCode: trade });
 const ASOF = "20261130";
 const held = (ls: JournalLine[], opening: { account: string; name: string; amount: number }[] = [], owed: { tradeCode: string; balance: number }[] = [], planned: { tradeCode: string; amount: number }[] = [], share: (code: string | null) => number = () => 1) =>
-  advanceHeld({ asOf: ASOF, opening, lines: ls, allLines: ls, prepaid: prepayments(ls, ASOF), payables: owed, planned, share });
+  advanceHeld({ asOf: ASOF, opening, lines: ls, allLines: ls, prepaid: prepayments(ls, ASOF), payables: owed, planned, requests: [], share });
 const tax = (due: string, amount: number | null, status: TaxItem["status"] = "added") => ({ id: due, kind: "vat", period: "", due, amount, status, planId: null }) as TaxItem;
 
 describe("advanceHeld (행사 전에 미리 받아 둔 자금 가운데 아직 쓰지 않은 몫)", () => {
@@ -56,7 +56,7 @@ describe("advanceHeld 원가 몫(사용자 2026-12-27 「선수금도 매출이�
   it("행사별 줄의 합이 선수금·원가 몫·먼저 지급한 선급금과 같다(코드 모르는 선수금·코드 없이 상계한 몫도 한 줄)", () => {
     const sum = (h: ReturnType<typeof held>) => ({ total: h.rows.reduce((s, r) => s + r.got, 0), cost: h.rows.reduce((s, r) => s + r.cost, 0), prepaid: h.rows.reduce((s, r) => s + r.paid, 0) });
     const known = held([L("20261101", "1", "25900", 0, 1000, "A"), L("20261102", "2", "13100", 300, 0, "A", "8")], [{ account: "25900", name: "선수금", amount: 600 }], [], [], share);
-    expect(known.rows).toEqual([{ kind: "행사", code: "A", got: 1000, share: 0.7, cost: 700, paid: 300 }, { kind: "코드 모름", code: null, got: 600, share: 0.5, cost: 300, paid: 0 }]);
+    expect(known.rows).toEqual([{ kind: "행사", code: "A", got: 1000, share: 0.7, cost: 700, paid: 300, pending: 0 }, { kind: "코드 모름", code: null, got: 600, share: 0.5, cost: 300, paid: 0, pending: 0 }]);
     expect(sum(known)).toEqual({ total: known.total, cost: known.cost, prepaid: known.prepaid });
     const cut = held([L("20261101", "1", "25900", 0, 1000, "A"), L("20261102", "2", "13100", 600, 0, "A", "8"), L("20261110", "3", "25900", 400, 0, null)], [], [], [], share);
     expect(cut.rows.map((r) => r.kind)).toEqual(["행사", "코드 없이 상계"]);
@@ -64,27 +64,49 @@ describe("advanceHeld 원가 몫(사용자 2026-12-27 「선수금도 매출이�
   });
 });
 
-describe("usableCash", () => {
-  const h = { total: 1000, cost: 1000, prepaid: 300, pending: 0, held: 700, rows: [] };
-  const base = { asOf: ASOF, until: "20261231", balance: 5000, advance: h, taxes: [] as TaxItem[], fixed: 1000 };
-  it("잔액 − 남은 선수금 − 곧 납부할 세금, 고정비 몇 달분인지", () => {
-    const u = usableCash({ ...base, taxes: [tax("20261210", 300), tax("20270125", 9999), tax("20261110", 9999), tax("20261215", 9999, "none")] })!;
-    expect(u).toMatchObject({ tax: 300, taxUnknown: 0, amount: 4000, months: 4 });
+describe("advanceHeld: 예정 출금에 든 같은 행사의 지급 요청(두 번 빼지 않게)", () => {
+  const ls = [L("20261101", "1", "25900", 0, 1000, "A"), L("20261102", "2", "13100", 300, 0, "A", "8")];
+  const at = (requests: { code: string; amount: number }[], owed: { tradeCode: string; balance: number }[] = [], planned: { tradeCode: string; amount: number }[] = []) =>
+    advanceHeld({ asOf: ASOF, opening: [], lines: ls, allLines: ls, prepaid: prepayments(ls, ASOF), payables: owed, planned, requests, share: () => 0.7 });
+  it("그 행사의 지급 요청만큼 pending, 남은 원가 몫까지만. 다른 행사 요청은 세지 않는다", () => {
+    expect(at([{ code: "A", amount: 150 }, { code: "B", amount: 999 }])).toMatchObject({ cost: 700, prepaid: 300, pending: 150, held: 400 });
+    expect(at([{ code: "A", amount: 5000 }]).pending).toBe(400);
   });
-  it("기간이 안 끝난 세금은 자금 전망이 추정한 금액(없으면 지금까지 쌓인 금액)으로 빼고 추정이라고 남긴다", () => {
-    const u = usableCash({ ...base, taxes: [{ ...tax("20261210", null, "unknown"), estimate: 200, accrued: 50 }, { ...tax("20261211", null, "unknown"), accrued: 100 }] });
-    expect(u).toMatchObject({ tax: 300, taxRough: 2, taxUnknown: 0, amount: 4000 });
+  it("아직 지급하지 않은 선급금의 지급 예정과 더하고, 줄 합이 합계와 같다", () => {
+    const h = at([{ code: "A", amount: 150 }], [{ tradeCode: "8", balance: 100 }], [{ tradeCode: "8", amount: 60 }]);
+    expect(h).toMatchObject({ prepaid: 200, pending: 210 });
+    expect(h.rows.reduce((s, r) => s + r.pending, 0)).toBe(210);
   });
-  it("추정도 없는 세금은 0원으로 넣지 않고 건수로 남긴다", () => {
-    expect(usableCash({ ...base, taxes: [tax("20261210", null, "unknown")] })).toMatchObject({ tax: 0, taxRough: 0, taxUnknown: 1 });
+});
+
+describe("usableCash (사용자 2026-12-30 「월간에 나갈 금액까지 빼서 계산하게 해」)", () => {
+  const h = { total: 1000, cost: 1000, prepaid: 300, pending: 200, held: 700, rows: [] };
+  const out = (id: string, date: string, amount: number, more: Partial<CashEvent> = {}): CashEvent => ({ id, date, direction: "out", amount, source: "plan", label: id, ...more });
+  const base = { asOf: ASOF, until: "20261231", balance: 5000, advance: h, outs: [] as CashEvent[], taxes: [] as TaxItem[], fixed: 1000 };
+  it("잔액 − 예정 출금(세금 포함) − 선수금 원가 몫(예정 출금에 이미 든 몫은 한 번만)", () => {
+    const u = usableCash({ ...base, outs: [out("임차료", "20261210", 1000), out("부가세", "20261225", 500, { source: "tax" })] })!;
+    expect(u).toMatchObject({ out: 1000, tax: 500, held: 500, amount: 3000, months: 3 });
+  });
+  it("기준일까지 나간 것, 기간 뒤, 입금은 빼지 않는다", () => {
+    const u = usableCash({ ...base, outs: [out("a", "20261130", 9), out("b", "20270101", 9), out("c", "20261210", 9, { direction: "in" }), out("d", "20261231", 7)] })!;
+    expect([u.out, u.outs.map((x) => x.name)]).toEqual([7, ["d"]]);
+  });
+  it("자금계획에 든 세금은 세금 줄에 한 번만 센다", () => {
+    const u = usableCash({ ...base, outs: [out("p1", "20261210", 300), out("p2", "20261210", 100)], taxes: [{ ...tax("20261210", 300, "inPlan"), planId: "p1" }] })!;
+    expect(u).toMatchObject({ out: 100, tax: 300, amount: 4100 });
+  });
+  it("추정한 세금은 뺀 금액에 들고 건수로, 추정도 없는 세금은 빼지 않고 건수로 남긴다", () => {
+    const u = usableCash({ ...base, outs: [out("t1:accrued", "20261210", 200, { source: "tax", basis: "rough" })], taxes: [{ ...tax("20261210", null, "unknown"), id: "t1", estimate: 200 }, { ...tax("20261211", null, "unknown"), id: "t2" }] })!;
+    expect(u).toMatchObject({ tax: 200, taxRough: 1, taxUnknown: 1 });
+    expect(u.outs.map((x) => [x.tax, x.state, x.amount])).toEqual([[true, "추정", 200], [true, "미정", null]]);
+  });
+  it("줄 합 = 예정 출금 + 세금", () => {
+    const u = usableCash({ ...base, outs: [out("a", "20261210", 100), out("b", "20261205", 50, { source: "tax" })] })!;
+    expect(u.outs.reduce((s, x) => s + (x.amount ?? 0), 0)).toBe(u.out + u.tax);
+    expect(u.outs.map((x) => x.date)).toEqual(["20261205", "20261210"]);
   });
   it("잔액을 모르면 계산하지 않고, 고정비를 모르면 개월 수만 비운다", () => {
     expect(usableCash({ ...base, balance: null })).toBeNull();
     expect(usableCash({ ...base, fixed: null })!.months).toBeNull();
-  });
-  it("뺀 세금을 건별로 함께 준다(확정·추정·미정), 줄 합 = 뺀 세금", () => {
-    const u = usableCash({ ...base, taxes: [tax("20261215", 300), { ...tax("20261210", null, "unknown"), estimate: 200, label: "국민연금", payee: { code: "1", name: "공단" } }, tax("20261220", null, "unknown"), tax("20261221", 0, "none")] })!;
-    expect(u.taxes).toEqual([{ id: "20261210", due: "20261210", name: "국민연금", payee: "공단", amount: 200, state: "추정" }, { id: "20261215", due: "20261215", name: "부가세 ", payee: "", amount: 300, state: "확정" }, { id: "20261220", due: "20261220", name: "부가세 ", payee: "", amount: null, state: "미정" }]);
-    expect(u.taxes.reduce((s, t) => s + (t.amount ?? 0), 0)).toBe(u.tax);
   });
 });

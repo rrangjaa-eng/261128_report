@@ -31,17 +31,19 @@ const td = (s: string) => `<td>${s}</td>`;
 const notes = (...xs: (string | false | 0)[]) => { const t = xs.filter(Boolean).join(" "); return t ? remark(t) : ""; };
 
 export const EXTRAS: Extra[] = [
-  { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["week", "month"],
-    how: [["쓸 수 있는 자금", "통장 잔액 − 선수금 중 원가로 나갈 금액 − 납부할 세금·보험료"], ["선수금 중 원가", "행사마다 선수금 × 원가 비율 − 그 행사에 먼저 지급한 선급금"], ["세금·보험료", "다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함)"], ["끝나지 않은 기간", "자금 전망의 추정액"], ["개월 수", "한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값"]],
+  { id: "usable", name: "실제로 쓸 수 있는 자금", screens: ["month"],
+    how: [["쓸 수 있는 자금", "통장 잔액 − 다음 달 말까지 예정 출금 − 납부할 세금·보험료 − 선수금 중 원가로 나갈 금액"], ["예정 출금", "자금 전망의 확정 출금(자금계획·지급 요청·카드·급여 등). 어림 예상과 입금 예정은 넣지 않음"], ["세금·보험료", "다음 달 말까지 납부할 부가세·원천세·4대보험(회사 부담분 포함)·법인세. 끝나지 않은 기간은 자금 전망의 추정액"], ["선수금 중 원가", "행사마다 선수금 × 원가 비율 − 먼저 지급한 선급금 − 예정 출금에 이미 든 금액"], ["개월 수", "한 달 고정비(장부가 다 들어온 최근 3달 판관비 평균)로 나눈 값"]],
     draw: (m) => {
       const u = m.usable;
       if (!u) return null;
-      const tax = [`${md(u.until)}까지 부가세·원천세·4대보험`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
+      const till = md(u.until), a = u.advance, cut = [a.prepaid ? `먼저 지급한 ${eok(a.prepaid)}` : "", a.pending ? `예정 출금에 든 ${eok(a.pending)}` : ""].filter(Boolean).join("·");
+      const tax = [`${till}까지 부가세·원천세·4대보험 등`, u.taxRough ? `추정 ${cnt(u.taxRough)}건` : "", u.taxUnknown ? `금액 미정 ${cnt(u.taxUnknown)}건 제외` : ""].filter(Boolean).join(", ");
       return { value: eok(u.amount), body: grid(["구분", "금액|n", "내용"], [
         tr(td("통장 잔액") + n(eok(u.balance)) + td(`${md(m.asOf)} 장부 기준`)),
-        tr(td("선수금 중 원가로 나갈 금액") + n(less(u.advance.held)) + td(!u.advance.total ? "선수금 없음" : `선수금 ${eok(u.advance.total)}의 ${pct(u.advance.cost / u.advance.total, 0)}${u.advance.prepaid ? `에서 먼저 지급한 ${eok(u.advance.prepaid)} 제외` : ""}`)),
+        tr(td("예정 출금") + n(less(u.out)) + td(`${till}까지 확정 ${cnt(u.outs.filter((x) => !x.tax).length)}건, 입금 예정 제외`)),
         tr(td("납부할 세금·보험료") + n(less(u.tax)) + td(tax)),
-        tr(td("실제로 쓸 수 있는 자금") + n(eok(u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${eok(u.fixed)}의 ${cnt(u.months, 1)}개월분`), "tot"),
+        tr(td("선수금 중 원가로 나갈 금액") + n(less(u.held)) + td(!a.total ? "선수금 없음" : `선수금 ${eok(a.total)}의 ${pct(a.cost / a.total, 0)}${cut ? `에서 ${cut} 제외` : ""}`)),
+        tr(td("실제로 쓸 수 있는 자금") + n(eok(u.amount)) + td(u.months === null || !u.fixed ? "고정비 미확인" : `한 달 고정비 ${eok(u.fixed)}${u.months > 0 ? `의 ${cnt(u.months, 1)}개월분` : ""}`), "tot"),
       ]) };
     } },
   { id: "workload", name: "앞으로 석 달 일감과 고정비", screens: ["month"],
@@ -184,7 +186,9 @@ function dateBox(c: ExtraCtx, readonly: boolean, draft: DateDraft): string {
 
 /** 보고서 옆 칸 맨 위의 목록: 넣을지 고르는 칸 + 지금 값. 이름을 누르면 보고서에 들어갈 표와 계산 방법이 펼쳐진다. readonly = 확장이 없는 기기의 읽기 전용 보기: 고르기는 되고(메모리에만, cloud.ts viewBackend) 직접 적는 기한만 막는다. ordering = 순서 바꾸는 중: 줄마다 지금 값 대신 위로·아래로. */
 export function extrasPanel(s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx, ui: { open: ReadonlySet<string>; readonly: boolean; draft?: DateDraft; ordering?: boolean }): string {
-  const list = inOrder(s, screen), ordering = !!ui.ordering && list.length > 1;
+  const list = inOrder(s, screen);
+  if (!list.length) return "";   // 고를 항목이 없는 보고(주간)에는 칸을 두지 않는다
+  const ordering = !!ui.ordering && list.length > 1;
   const rows = list.map((x, i) => {
     const on = !!s.on[slot(x.id, screen)], box = `<li data-extra="${x.id}"><input type="checkbox" aria-label="${x.name} 보고서에 넣기"${on ? " checked" : ""}>`;
     const move = (by: -1 | 1, name: string, end: boolean) => `<button type="button" class="btn ghost sm" data-ex-move="${by}" aria-label="${x.name} ${name}"${end ? " disabled" : ""}>${name}</button>`;

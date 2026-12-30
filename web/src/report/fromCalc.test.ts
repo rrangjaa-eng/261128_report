@@ -696,6 +696,19 @@ describe("대표에게 알릴 새 항목(사용자 2026-12-27): 한 번 계산�
     expect(m.usable).toMatchObject({ balance: m.fourWeeks.opening, advance: { total: 100, cost: 70, prepaid: 30, held: 40 } });   // P2 원가 비율 = 예산 350 ÷ 견적 500
     expect(m.soon!.advance).toEqual(m.usable!.advance);
   });
+  it("쓸 수 있는 자금이 빼는 예정 출금은 자금 전망의 다음 달 말까지 출금과 같고, 선수금 행사의 지급 요청은 한 번만 뺀다", () => {
+    const pay = { 번호: "7", 행사명: "[P2] 다음 행사", pro_num: "78", quo_num: "1", 파트너: "B", 금액: "22", 지급예정일: "2026-12-10" };
+    const base = c();
+    base.intranet_projects!.parts.p!.rows[1]!.pro_num = "78";
+    const m = buildOwn({ ...base, ...({ intranet_payments: { label: "지급요청", parts: { p: { at, rows: [pay] } } },
+      wehago_plan_detail: { label: "계획", parts: { a: { at, rows: [{ date: "20261215", mn_fplan: 70, yn_inout: "지급", cd_trade: "3", nm_trade: "C" }, { date: "20270115", mn_fplan: 5, yn_inout: "지급", cd_trade: "3", nm_trade: "C" }] } } } } as unknown as Captures) }, "20261130", { minCash: 0 })!.model;
+    const u = m.usable!;
+    expect(u.until).toBe(m.soon!.nextEnd);
+    expect(u.out + u.tax).toBe(m.soon!.out);
+    expect(u.outs.map((x) => x.amount)).toEqual(expect.arrayContaining([70, 22]));
+    expect(u.advance).toMatchObject({ held: 40, pending: 20 });
+    expect(u.amount).toBe(u.balance - m.soon!.out - 20);
+  });
   it("석 달 일감은 등록된 다음 행사, 카드는 보고 달", () => {
     const m = buildOwn(c(), "20261130", { minCash: 0, focus: "month" })!.model;
     expect(m.fixedAvg).toBe(m.breakeven!.sgaAvg);

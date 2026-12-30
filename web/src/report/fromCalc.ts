@@ -80,6 +80,7 @@ import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequests
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 import { advanceHeld, usableCash } from "../calc/usable";
+import { netOfGross } from "../calc/vat";
 import { clientChange } from "../calc/clientchange";
 import { cardByTeam } from "../calc/cardteam";
 import { staffCost } from "../closing/staffcost";
@@ -836,7 +837,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const next = addMonths(monthOf(asOf), 1), nextEnd = endOfMonth(next);   // 「곧 나갈」의 끝: 다음 달 말일
   const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(planOutOn(p));
   // 선수금 가운데 앞으로 행사 원가로 나갈 몫: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
-  const advance = advanceHeld({ asOf, opening, lines, allLines: allYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut), share: budget.costShare });
+  const advance = advanceHeld({ asOf, opening, lines, allLines: allYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut),
+    requests: expectedEv.flatMap((e) => (e.source === "payment" && e.project && inSpan(e.date) ? [{ code: e.project.code, amount: netOfGross(e.amount) }] : [])), share: budget.costShare });
   // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(loanForecastRows 의 planned, 6개월 밖도). 배당 판단·회사 기한이 함께 읽는다.
   const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...loanFc.planned.keys()]);
   // 자금계획이 다 갚는 차입처(갚는 날)와 만기일을 직접 넣은 차입처(넣은 날)는 전망과 같은 줄(장부 잔액), 나머지는 차입금현황의 줄마다.
@@ -1396,7 +1398,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
   // 대표에게 알릴 새 항목(사용자 2026-12-27, 보고서에 넣을지는 본인이 고른다: report/extras.ts). 오늘 기준인 둘은 지난 보고에 없다.
-  model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
+  model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, outs: [...mf.events, ...expectedEv.filter((e) => !isRough(e)), ...mf.taxExpected], taxes: mf.taxes, taxPlanIds: corpPlanIds, fixed: be.sgaAvg }) : null;
   model.fixedAvg = past ? null : be.sgaAvg;
   model.cardTeams = cardByTeam(span, isoM(thisMonth));
   model.clientChange = clientChange(prevSpan, lines, year, ytdEnd, prev2.lines);
