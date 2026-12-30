@@ -68,12 +68,12 @@ export async function fakeApi(page, { latest, extension, saved = null, inbox = n
       // 메일·드라이브 초안과 「지금 읽기」(server/inbox-run.mjs 모양): 누르면 읽는 중이 되고, log.runDone 을 켜면 새 줄 하나와 함께 다 읽은 것으로 답한다. log.runFail 은 시작 실패.
       case "/api/worklog-inbox": {
         const more = log.runDone && log.askedAt ? { ...inbox, readAt: new Date(Date.parse(log.askedAt) + 60_000).toISOString(), items: [...inbox.items, { ...inbox.items[0], id: "e2e-mail-now", text: "E2E 지금 읽은 메일" }] } : inbox;
-        return json({ status: 200, data: more, generation: inbox ? "1" : "0", run: { on: true, ...(log.askedAt ? { askedAt: log.askedAt, url: "https://claude.ai/code/session_e2e" } : {}) } });
+        return json({ status: 200, data: more, generation: inbox ? "1" : "0", run: { on: true, state: log.askedAt && !log.runDone ? "reading" : "idle", ...(log.askedAt ? { askedAt: log.askedAt, url: "https://claude.ai/code/session_e2e" } : {}) } });
       }
       case "/api/worklog-inbox/run":
         if (log.runFail) return json({ status: 502, error: "예약 작업을 시작하는 열쇠가 맞지 않습니다" }, 502);
         log.runs = (log.runs ?? 0) + 1; log.askedAt ??= new Date(Date.parse(inbox.readAt) + 60_000).toISOString();
-        return json({ status: 200, run: { on: true, askedAt: log.askedAt, url: "https://claude.ai/code/session_e2e" } });
+        return json({ status: 200, run: { on: true, state: "reading", askedAt: log.askedAt, url: "https://claude.ai/code/session_e2e" } });
       case "/api/latest-sig": return fresh ? json({ status: 200, sha256: "e2e", srcSig: sourceSigs(fresh) }) : json({ status: 200, sha256: "e2e", srcSig: {} });
       case "/api/latest": if (fresh) { log.bodies = (log.bodies ?? 0) + 1; return json(fresh); } return extension ? json({ error: "올려 둔 자료 없음" }, 404) : json(latest);
       case "/api/law": {

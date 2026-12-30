@@ -21,7 +21,9 @@ function world({ fire = () => ({ ok: true, status: 200, json: async () => ({ cla
     if (u.pathname.includes("/upload/")) {
       const name = u.searchParams.get("name"), cur = store.get(name);
       if (String(cur?.gen ?? 0) !== u.searchParams.get("ifGenerationMatch")) return { ok: false, status: 412, json: async () => ({}) };
+      if (w.failPuts) { w.failPuts--; return { ok: false, status: 503, json: async () => ({}) }; }
       store.set(name, { text: init.body, gen: ++gen });
+      if (w.lostReply) { w.lostReply--; throw new Error("끊김"); }
       return { ok: true, status: 200, json: async () => ({ generation: String(gen) }) };
     }
     const cur = store.get(decodeURIComponent(u.pathname.split("/o/")[1]));
@@ -35,13 +37,15 @@ function world({ fire = () => ({ ok: true, status: 200, json: async () => ({ cla
 describe("지금 읽기", () => {
   it("예약 작업 하나를 시작하고 누른 때와 진행 주소를 적는다", async () => {
     const w = world();
-    expect(await w.run.start()).toEqual({ status: 200, run: { on: true, askedAt: iso(T0), url: SESSION } });
+    expect(await w.run.start()).toEqual({ status: 200, run: { on: true, state: "reading", askedAt: iso(T0), url: SESSION } });
     expect(w.fires).toHaveLength(1);
     expect(w.fires[0].url).toBe("https://api.anthropic.com/v1/claude_code/routines/trig_x/fire");
     expect(w.fires[0].method).toBe("POST");
     expect(w.fires[0].headers).toMatchObject({ authorization: "Bearer K", "anthropic-version": "2023-06-01" });
     expect(w.fires[0].body).toBe("{}");   // 메일·개인 정보를 보내지 않는다
-    expect(await w.run.state()).toEqual({ on: true, askedAt: iso(T0), url: SESSION });
+    expect(await w.run.state(iso(T0 - MIN))).toEqual({ on: true, state: "reading", askedAt: iso(T0), url: SESSION });
+    expect((await w.run.state(iso(T0 + MIN))).state).toBe("idle");
+    w.now += RUN_WAIT; expect((await w.run.state(iso(T0 - MIN))).state).toBe("late");
     expect([...w.store.keys()]).toEqual([INBOX, ASK]);   // 누를 때마다 사본을 쌓지 않는다
   });
   it("두 번 누르거나 두 기기에서 동시에 눌러도 한 번만 시작한다", async () => {
@@ -61,12 +65,12 @@ describe("지금 읽기", () => {
     expect(await w.run.start()).not.toHaveProperty("already");
     expect(w.fires).toHaveLength(3);
   });
-  it.each([[400, "멈춰"], [401, "열쇠"], [403, "열쇠"], [404, "찾지 못"], [429, "잠시 뒤"], [500, "Claude"]])("시작하지 못하면(%i) 까닭을 말하고 바로 다시 누를 수 있다", async (status, word) => {
+  it.each([[400, "멈춰"], [401, "열쇠"], [403, "권한"], [404, "찾지 못"], [429, "잠시 뒤"], [500, "Claude"]])("시작하지 못하면(%i) 까닭을 말하고 바로 다시 누를 수 있다", async (status, word) => {
     const w = world({ fire: (n) => (n === 1 ? { ok: false, status, json: async () => ({ error: { message: "secret detail" } }) } : { ok: true, status: 200, json: async () => ({}) }) });
     const r = await w.run.start();
     expect(r.status).toBe(502); expect(r.error).toContain(word); expect(r.error).not.toContain("secret");
-    expect(await w.run.state()).toEqual({ on: true });
-    expect(await w.run.start()).toEqual({ status: 200, run: { on: true, askedAt: iso(T0) } });
+    expect(await w.run.state()).toEqual({ on: true, state: "idle" });
+    expect(await w.run.start()).toEqual({ status: 200, run: { on: true, state: "reading", askedAt: iso(T0) } });
   });
   it("답을 못 받으면 시작됐을 수 있으므로 다시 시작하지 않고 기다린다", async () => {
     const w = world({ fire: () => { throw new Error("timeout"); } });
@@ -74,11 +78,31 @@ describe("지금 읽기", () => {
     expect(await w.run.start()).toMatchObject({ already: true });
     expect(w.fires).toHaveLength(1);
   });
+  it.each([502, 504])("중간에서 끊긴 답(%i)도 시작됐을 수 있으므로 기다린다", async (status) => {
+    const w = world({ fire: () => ({ ok: false, status, json: async () => ({}) }) });
+    expect(await w.run.start()).toMatchObject({ status: 200, unsure: true });
+    expect(await w.run.start()).toMatchObject({ already: true });
+  });
+  it("누른 때는 적혔는데 버킷의 답만 끊겼으면 다시 읽어 보고 이어서 시작한다", async () => {
+    const w = world(); w.lostReply = 1;
+    expect(await w.run.start()).toMatchObject({ status: 200, run: { state: "reading" } });
+    expect(w.fires).toHaveLength(1);
+  });
+  it("시작 실패 뒤 적은 때를 지우는 것이 한 번 실패하면 다시 지우고, 끝내 못 지우면 언제 누를 수 있는지 말한다", async () => {
+    const bad = () => ({ ok: false, status: 401, json: async () => ({}) }), a = world({ fire: () => { a.failPuts = 1; return bad(); } });
+    expect((await a.run.start()).status).toBe(502); expect((await a.run.state()).state).toBe("idle");
+    const b = world({ fire: () => { b.failPuts = 9; return bad(); } });
+    expect((await b.run.start()).error).toContain("20분 뒤");
+  });
   it("버킷에 먼저 적지 못하면 시작하지 않는다", async () => {
     const w = world(); w.down = true;
     expect((await w.run.start()).status).toBe(502);
     expect(w.fires).toHaveLength(0);
-    expect(await w.run.state()).toEqual({ on: true });
+    expect(await w.run.state()).toBeNull();   // 모른다고 한다(다 읽은 것으로 보이지 않게)
+  });
+  it("열쇠 앞뒤에 붙은 빈칸·줄바꿈은 떼고 쓴다", async () => {
+    const w = world({ key: " K\n" });
+    await w.run.start(); expect(w.fires[0].headers.authorization).toBe("Bearer K");
   });
   it("열쇠가 없으면 꺼져 있다", async () => {
     const w = world({ key: "" });
@@ -88,7 +112,7 @@ describe("지금 읽기", () => {
   });
   it("진행 주소는 claude.ai 것만 적는다", async () => {
     const w = world({ fire: () => ({ ok: true, status: 200, json: async () => ({ claude_code_session_url: "https://claude.ai.evil.example/x" }) }) });
-    expect((await w.run.start()).run).toEqual({ on: true, askedAt: iso(T0) });
+    expect((await w.run.start()).run).toEqual({ on: true, state: "reading", askedAt: iso(T0) });
   });
 });
 
@@ -108,8 +132,8 @@ describe("/api/worklog-inbox/run", () => {
     s.close();
   });
   it("초안을 읽을 때 지금 읽는 중인지도 함께 준다", async () => {
-    const { s, url } = await open({ inbox: { get: async () => ({ status: 200, data: null, generation: "0" }) }, inboxRun: { state: async () => ({ on: true, askedAt: iso(T0) }) } });
-    expect(await (await fetch(url, { headers: { "x-test": "me" } })).json()).toMatchObject({ status: 200, run: { on: true, askedAt: iso(T0) } });
+    const { s, url } = await open({ inbox: { get: async () => ({ status: 200, data: { readAt: "R" }, generation: "0" }) }, inboxRun: { state: async (readAt) => ({ on: true, state: "idle", askedAt: readAt }) } });
+    expect(await (await fetch(url, { headers: { "x-test": "me" } })).json()).toMatchObject({ status: 200, run: { on: true, askedAt: "R" } });
     s.close();
   });
 });

@@ -48,7 +48,7 @@ import { putReport, shownReport } from "./reportMerge";
 import { digestAct, digestBox, digestFromForm, findRows, moveFolds, type DigestAct } from "./digestPart";
 import { nonOpByRemark } from "./periodFacts";
 import { fillFromInbox, inboxOf, inboxRowId, readInbox, takeInbox, type InboxItem } from "./inbox";
-import { askRun, newLines, runHtml, runState, type InboxRun } from "./inboxRun";
+import { applyAsk, askRun, NO_WATCH, runHtml, runStep, type Watch } from "./inboxRun";
 import { askDaysHtml, askHtml, askRows, dayOffForm, logList, TODO_ADD, todoHtml, weekHtml, type RowCtx } from "./dayPart";
 import { calHtml, continueOf, listHtml, PAST0, pastAt, pastFind, pastHtml } from "./pastPart";
 import { findWords } from "../find";
@@ -136,33 +136,31 @@ export function mountWorklog(el: HTMLElement, backend: Backend, opts: { drawer: 
   /** 메일·드라이브 초안(inbox.ts). 업무일지를 다시 열 때 10분이 지났으면 새로 읽는다. 못 읽으면 앞서 읽은 목록을 두고 알린다. */
   let briefs: Digest[] = [];   // 월간·연간 업무 보고의 글 초안
   let inbox: InboxItem[] = [], inboxBad = false, inboxAt = 0, readAt: string | undefined;   // readAt: 메일·드라이브를 어디까지 다 읽었나
-  let run: InboxRun | null = null, runBusy = false, runMsg = "", runFrom: InboxItem[] | null = null, runTimer = 0, inboxTurn = 0;   // 「지금 읽기」(inboxRun.ts). runFrom: 읽기 시작할 때 있던 줄(새 줄을 세려고)
-  const runNow = () => runState(run, readAt, Date.now());
+  let watch: Watch = NO_WATCH, runBusy = false, runTimer = 0, inboxTurn = 0;   // 「지금 읽기」(inboxRun.ts)
+  const reading = () => watch.run?.state === "reading";
   async function loadInbox(now = false) {
-    if (!now && runNow() !== "reading" && Date.now() - inboxAt < 600_000) return;
+    if (!now && !reading() && Date.now() - inboxAt < 600_000) return;
     inboxAt = Date.now();
     const turn = ++inboxTurn, seen = () => JSON.stringify([runLine(), inboxBad, inbox]), was = seen(), x = await readInbox(opts.fetchFn);
     if (turn !== inboxTurn) return;   // 더 늦게 시작한 읽기가 있으면 그 답만 쓴다
     inboxBad = !x;
-    if (x) { inbox = x.items; readAt = x.readAt; briefs = x.briefs; run = x.run ?? null; } else inboxAt = 0;
-    const s = runNow();
-    if (s === "reading") { runFrom ??= inbox; clearTimeout(runTimer); runTimer = window.setTimeout(() => void loadInbox(true), 20_000); }
-    else if (s === "idle" && runFrom) { runMsg = newLines(runFrom, inbox); runFrom = null; }
+    if (x) { inbox = x.items; readAt = x.readAt; briefs = x.briefs; } else inboxAt = 0;
+    watch = runStep(watch, x, Date.now());
+    clearTimeout(runTimer);
+    if (reading()) runTimer = window.setTimeout(() => void loadInbox(true), 20_000);
     if (x) void updateRead((w) => fillFromInbox(keepKnownDays(w, x.projSeen), x.items));   // 지난 백업에서 찾은 프로젝트 승인 확인일, 먼저 넣은 일지의 빈 까닭·방법
     if (now && was === seen()) return;   // 읽는 중에 되풀이해 볼 때는 달라진 것이 있을 때만 다시 그린다
     if (briefs.length && location.hash.startsWith("#log") && part() === "report") render(); else showAsks();
   }
-  const runLine = () => runHtml({ run, readAt, now: Date.now(), busy: runBusy, msg: runMsg });
+  const runLine = () => runHtml(watch, readAt, runBusy);
   /** 지금 읽기: 예약 작업을 시작하고, 다 읽을 때까지 20초마다 다시 본다. */
   async function readNow() {
     if (runBusy) return;
-    runBusy = true; runMsg = ""; showAsks();
+    runBusy = true; inboxTurn++; showAsks();   // 누르기 전에 시작한 읽기의 답은 쓰지 않는다
     const r = await askRun(opts.fetchFn);
-    runBusy = false; runMsg = r.msg;
-    if (r.run) { run = r.run; runFrom = inbox; }
+    runBusy = false; watch = applyAsk(watch, r);
     showAsks();
     await loadInbox(true);
-    if (!r.run && runNow() === "reading") { runMsg = ""; showAsks(); }   // 답은 못 받았지만 시작돼 있음
   }
   /** 자금계획 등록(planentry.ts): 서버의 자금계획 줄 기록에서. 기록은 「자금계획 변동」과 한 번 받아 함께 쓴다. 못 받으면 앞서 받은 것을 둔다. */
   let plans: PlanEntry[] | null = null, plansOf: unknown = null, planBad = false;
@@ -1122,7 +1120,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); if (!runFrom) runMsg = ""; void loadInbox(); void loadPlans(); note = "";
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); if (!watch.wait) watch = { ...watch, msg: "" }; void loadInbox(); void loadPlans(); note = "";
     if (part() === "write") closeDrawer(true);
     if (!["write", "past"].includes(part()) && openId && !forms.has(el, openId)) openId = null;   // 고치던 글이 있으면 돌아왔을 때 펼친 채로
     render(); } });

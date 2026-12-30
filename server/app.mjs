@@ -83,7 +83,7 @@ export function makeHandler({ check, root, lawOc, law, save, worklog, accounts, 
     // 업무일지 메일·드라이브 초안(worklog.mjs makeInboxRead): 읽기만. run = 「지금 읽기」 상태(inbox-run.mjs).
     if (url.pathname === "/api/worklog-inbox") {
       if (!inbox) return send(res, 503, JSON.stringify({ error: "저장 칸 없음" }), TYPES[".json"]);
-      const [r, run] = await Promise.all([inbox.get(), inboxRun?.state()]);
+      const r = await inbox.get(), run = await inboxRun?.state(r.data?.readAt);
       return send(res, r.status, JSON.stringify({ ...r, ...(run ? { run } : {}) }), TYPES[".json"]);
     }
     // 회사 서류(docs.mjs): 목록과 파일 열기.

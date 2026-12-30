@@ -153,7 +153,7 @@
 .wl-one > input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: 40px; padding: 0 10px; font: inherit; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); }
 .wl-one > button { flex: none; }
 .wl-run { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 12px 0 0; }
-.wl-run > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+.wl-run > .meta { flex: 1 1 auto; min-width: 0; margin: 0; }
 .wl-run > button { flex: none; }
 .wl-lform { flex: 1 1 100%; box-sizing: border-box; padding: 4px 12px 10px; }
 .wl-form > .ed-field { margin: 10px 0 0; }
