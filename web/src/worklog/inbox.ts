@@ -16,6 +16,7 @@ import { PRIVATE } from "./private";
 import { digestFaults, readDigest, type Digest } from "./digest";
 import { evDismissed, isDate, putIn, putRow, srcUrl, type Entry, type Source, type Worklog } from "./model";
 import type { PickProject } from "./projpick";
+import { runOf, type InboxRun } from "./inboxRun";
 import { addEntryLine, addTodoLine } from "./quick";
 
 const DAYS = 30, TEXT_MAX = 120;
@@ -105,12 +106,12 @@ export function mergeBrief(prev: unknown, add: unknown, source: unknown, now: st
   return { ...prev, briefs: [{ ...b, src: source.src }, ...rest].sort((x, y) => y.at.localeCompare(x.at)).slice(0, BRIEFS) };
 }
 /** 서버에서 읽는다. 칸이 아직 없으면 빈 목록, 못 읽었으면 null. */
-export async function readInbox(fetchFn: typeof fetch = askServer): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string } | null> {
+export async function readInbox(fetchFn: typeof fetch = askServer): Promise<{ items: InboxItem[]; projSeen: Record<string, string>; briefs: Digest[]; readAt?: string; run?: InboxRun } | null> {
   try {
     const r = await fetchFn("/api/worklog-inbox", { headers: { accept: "application/json" } });
     if (!r.ok) return null;
-    const data = (await r.json()).data, days = isObj(data) && isObj(data.projSeen) ? data.projSeen : {};
-    return { items: parseInbox(data), briefs: isObj(data) && Array.isArray(data.briefs) ? data.briefs.flatMap((x) => readDigest(x) ?? []) : [], ...(isObj(data) && typeof data.readAt === "string" && !Number.isNaN(Date.parse(data.readAt)) ? { readAt: data.readAt } : {}), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
+    const j = await r.json(), data = j.data, run = runOf(j.run), days = isObj(data) && isObj(data.projSeen) ? data.projSeen : {};
+    return { items: parseInbox(data), ...(run ? { run } : {}), briefs: isObj(data) && Array.isArray(data.briefs) ? data.briefs.flatMap((x) => readDigest(x) ?? []) : [], ...(isObj(data) && typeof data.readAt === "string" && !Number.isNaN(Date.parse(data.readAt)) ? { readAt: data.readAt } : {}), projSeen: Object.fromEntries(Object.entries(days).filter((x): x is [string, string] => isDays({ [x[0]]: x[1] }))) };
   } catch { return null; }
 }
 

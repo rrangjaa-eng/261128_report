@@ -2082,6 +2082,33 @@ async function navChecks(page, log, vp) {
     if (await page.locator(".wl-done").isVisible()) problems.push("확정한 보고 목록이 인쇄에 나옴");
     await page.emulateMedia({ media: null }); await page.locator(".wl-done > summary").click(); await page.locator('[data-rk="week"]').click();
   });
+  // 메일·드라이브 「지금 읽기」(사용자 2026-12-30): 누르면 읽는 중, 다 읽으면 새 줄이 그 자리에. 적던 글은 그대로.
+  await step(`업무일지 · ${vp.name} · 메일·드라이브 지금 읽기`, page, log, async (problems) => {
+    const p2 = await page.context().newPage(), log2 = { errors: [], unknownApi: [], worklogPosts: [], runFail: true };
+    await fakeApi(p2, { latest: makeLatest(), extension: false, inbox: INBOX, log: log2 });
+    const line = p2.locator(".wl-run"), btn = line.locator("button"), shot = (n) => p2.locator(".wl-day2 > section").nth(1).screenshot({ path: `e2e/out/wl_run_${n}_${vp.name}.png` });
+    await p2.goto(srv.url + "/#log/write"); await btn.waitFor(); await p2.waitForTimeout(500);
+    if (!/까지 읽음/.test(await line.innerText()) || await btn.isDisabled()) problems.push(`처음 줄: ${await line.innerText()}`);
+    await shot("idle");
+    await btn.click(); await p2.waitForTimeout(500);
+    if (!(await line.innerText()).includes("열쇠가 맞지 않습니다") || await btn.isDisabled()) problems.push(`시작 실패: ${await line.innerText()}`);
+    await shot("fail"); log2.runFail = false;
+    await p2.locator("#wl-log-add [name=text]").fill("E2E 적던 글");
+    await btn.click(); await p2.waitForTimeout(500);
+    if (!(await line.innerText()).includes("읽는 중") || !(await btn.isDisabled())) problems.push(`읽는 중: ${await line.innerText()}`);
+    if (!(await line.locator('a[href="https://claude.ai/code/session_e2e"]').count())) problems.push("진행 보기 링크가 없음");
+    await shot("reading");
+    await p2.reload(); await btn.waitFor(); await p2.waitForTimeout(500);
+    if (!(await btn.isDisabled())) problems.push("새로고침하니 읽는 중인 것을 잊음");
+    await p2.locator("#wl-log-add [name=text]").fill("E2E 적던 글");
+    log2.runDone = true; await p2.getByText("새 줄 1건을 「확인할 줄」에 올렸습니다").waitFor({ timeout: 30_000 }).catch(() => problems.push("다 읽었는데 결과가 안 뜸"));
+    if (!(await p2.locator(".wl-ask li", { hasText: "E2E 지금 읽은 메일" }).count())) problems.push("새 줄이 확인할 줄에 없음");
+    if (await btn.isDisabled()) problems.push("다 읽었는데 다시 누를 수 없음");
+    if (await p2.locator("#wl-log-add [name=text]").inputValue() !== "E2E 적던 글") problems.push("적던 글이 사라짐");
+    if (log2.runs !== 1) problems.push(`시작 요청 ${log2.runs}번`);
+    if (await line.evaluate((e) => e.scrollWidth > e.clientWidth + 1)) problems.push("줄이 옆으로 넘침");
+    await shot("done"); await p2.close();
+  });
   // 적어 둔 일지를 못 읽으면 이미 넣은 줄인지 알 수 없으므로 초안을 보이지 않는다.
   await step(`업무일지 · ${vp.name} · 일지를 못 읽으면 초안도 안 보임`, page, log, async (problems) => {
     let down = true;

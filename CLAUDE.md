@@ -37,7 +37,7 @@
 | `web/src/upload/sheet.ts` · `ui.ts` | 엑셀 업로드·백업 표(올리는 자료 여섯 줄, 백업과 되돌리기 세 줄). `sheet.ts` 는 그리기만, 올리기·지우기·백업 받기·되돌리기는 `ui.ts`(백업 만들고 되돌리는 동작은 `backup/ui.ts`). |
 | `web/src/docs` | 자료 › 서류 표(회사 서류 아홉 가지). `sheet.ts` 는 그리기와 상태 판단, `store.ts` 는 서버와 주고받기, `ui.ts` 는 올리기 창. 원본 파일은 버킷 `docs/` 에만 있다. |
 | `web/src/report/sheet.ts` | 표 한 장 화면의 공용 부품(줄 펼치기·기간 단추). 자금·손익·프로젝트·자료가 함께 쓴다. |
-| `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). 월간·연간 업무 보고는 문서 `briefDoc.ts`, 건수·기간 `periodFacts.ts`, 요약 글 `digest.ts`, 확인·고치는 칸 `digestPart.ts`, 초안 쓰는 쪽이 읽을 자료 `briefSource.ts`. 확정 전 보고서를 고친 칸마다 합치는 규칙은 `reportMerge.ts`. |
+| `web/src/worklog` | 업무일지·업무 보고. 지난 일지(찾기·달력·목록)는 `pastPart.ts`, 일지 한 건의 적힌 내용과 찾기는 `entryFacts.ts`. 메일·드라이브 초안은 `inbox.ts`(버킷 `worklog/inbox.json`을 `/api/worklog-inbox`로 읽기만). 「지금 읽기」 단추는 `inboxRun.ts`(예약 작업 시작은 `server/inbox-run.mjs` 하나). 월간·연간 업무 보고는 문서 `briefDoc.ts`, 건수·기간 `periodFacts.ts`, 요약 글 `digest.ts`, 확인·고치는 칸 `digestPart.ts`, 초안 쓰는 쪽이 읽을 자료 `briefSource.ts`. 확정 전 보고서를 고친 칸마다 합치는 규칙은 `reportMerge.ts`. |
 | `web/src/localstore.ts` | 설정과 올린 자료는 IndexedDB(이 브라우저)에 둔다. |
 | `web/src/otherTabs.ts` | 저장소에 쓴 값이 바뀌면 같은 브라우저의 다른 탭에 알리는 한 곳. 받은 탭은 `main.ts` `rereadSaved` 로 다시 읽는다. |
 | `web/src/askServer.ts` · `keepTrying.ts` · `newBuild.ts` | 서버에 말을 거는 한 곳(기다리는 시간·압축·로그인 풀림과 끊김을 가리는 말). 화면 코드에서 `fetch` 를 바로 부르지 않는다(`askServer.test.ts` 가 막음) · 못 보낸 것을 저절로 다시 보내는 한 곳 · 켜 둔 창보다 새 판이 올라갔는지 견주는 곳. |

@@ -152,13 +152,15 @@ jobs:
           # 값에 쉼표가 있어도 깨지지 않게 구분자를 ## 로 바꿈(gcloud ^구분자^ 문법).
           # 모은 자료는 본인 버킷 <프로젝트>-data 에 둔다(비공개, 서버만 쓰기·Claude 읽기 계정만 읽기). 버킷이 없으면 저장만 실패한다.
           test -n "${{ secrets.LAW_OC }}" || echo "저장소 Secrets 에 LAW_OC 가 없어 조문 확인은 꺼진 채 배포"
+          # 업무일지 「지금 읽기」(server/inbox-run.mjs): 저녁 메일·드라이브 예약 작업(INBOX_ROUTINE) 하나만 시작할 수 있는 열쇠. 없으면 단추만 꺼진다.
+          test -n "${{ secrets.INBOX_RUN_KEY }}" || echo "저장소 Secrets 에 INBOX_RUN_KEY 가 없어 메일·드라이브 지금 읽기는 꺼진 채 배포"
           PROJECT="${{ vars.GCP_PROJECT_ID }}"
           NUM=$(echo "${{ vars.GCP_WIF_PROVIDER }}" | sed -E 's#^projects/([0-9]+)/.*#\1#')
           gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
             --no-allow-unauthenticated --iap \
             --memory 1Gi \
             --labels "commit=${{ github.sha }}" \
-            --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}##DATA_BUCKET=$PROJECT-data" \
+            --set-env-vars "^##^ALLOWED_EMAIL=${{ vars.ALLOWED_EMAIL }}##IAP_AUDIENCE=/projects/$NUM/locations/$REGION/services/$SERVICE##LAW_OC=${{ secrets.LAW_OC }}##DATA_BUCKET=$PROJECT-data##INBOX_RUN_KEY=${{ secrets.INBOX_RUN_KEY }}##INBOX_ROUTINE=trig_013QxzYRcVgdvY19qCR3Ly9N" \
             --quiet
           gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" --project "$PROJECT" \
             --member "serviceAccount:service-$NUM@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker --quiet

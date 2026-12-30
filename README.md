@@ -42,7 +42,7 @@ npm start          # node server/server.mjs
 `main`에 합쳐지면 GitHub Actions(`.github/workflows/deploy.yml`)가 Cloud Run 서비스로 배포한다. 합쳐진 코드가 PR 검사를 통과한 코드와 꼭 같으면 검사를 건너뛰고, 다르면 모두 다시 검사한 뒤 배포한다(`scripts/ci-check.mjs`).
 더 새 판이 이미 올라가 있으면 옛 판은 배포를 건너뛴다(`scripts/deploy-order.sh`). 그래서 예전 실행을 다시 돌려도 옛 판으로 돌아가지 않는다. 단, 이 확인이 들어가기 전(2026-12-28 이전)의 실행은 확인 없이 옛 판을 배포하니 다시 돌리지 않는다. 되돌리려면 되돌리는 커밋을 `main`에 합친다.
 `main`의 머지 조건은 `.github/main-ruleset.json`이다(PR로만, 자동 검사 통과, 자동 검토 끝남, 지적 대화 모두 해결). 이 파일은 GitHub이 저절로 읽지 않는다. 처음 켤 때와 고쳤을 때 저장소 Settings › Rules › Rulesets › New ruleset › Import a ruleset 에서 올린다(고쳤으면 옛 규칙은 지운다).
-저장소 Variables: `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `ALLOWED_EMAIL`. Secrets: `LAW_OC`(없으면 조문 확인만 꺼짐).
+저장소 Variables: `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `ALLOWED_EMAIL`. Secrets: `LAW_OC`(없으면 조문 확인만 꺼짐), `INBOX_RUN_KEY`(메일·드라이브 저녁 예약 작업의 API 열쇠, 없으면 업무일지 「지금 읽기」만 꺼짐).
 
 ## 확장 설치·갱신
 
