@@ -419,6 +419,9 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   }
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
+  // 고친 값의 열쇠는 출금 전체로 정한다(입금과 같게): 한 원전표를 두 지급일에 나눠 내도 그날 줄만 보고 같은 열쇠를 주지 않게.
+  const outsAll = plan.items.filter((p) => p.direction === "out" && !paidLate.has(p.id)), outKeyList = planEditKeys(outsAll);
+  const outKeyOf = new Map(outsAll.map((p, i) => [p.id, outKeyList[i]!]));
   /** 지급일(YYYYMMDD) 하루의 출금 줄: 이번 지급일과 다음 지급일이 같은 규칙을 쓴다. manual: 그날 직접 넣은 출금. */
   const payoutsOn = (day: string, manual: ManualOut[]): Payout[] => {
     const planned = plan.items.filter(p => p.direction === "out" && p.date === day);
@@ -426,9 +429,9 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     const groups = new Map<string, string[]>();
     for (const p of picks) (groups.get(p.legacy) ?? groups.set(p.legacy, []).get(p.legacy)!).push(p.key);
     const checksById = new Map(planned.map((p, i) => [p.id, picks[i]!]));
-    const outs = planned.filter(p => !paidLate.has(p.id)), outKeys = planEditKeys(outs);
-    return [...outs.map((p, i): Payout => ({
-      id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: checksById.get(p.id)!.key, legacyPick: checksById.get(p.id)!.legacy, legacyKeys: groups.get(checksById.get(p.id)!.legacy),
+    const outs = planned.filter(p => !paidLate.has(p.id));
+    return [...outs.map((p): Payout => ({
+      id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeyOf.get(p.id)!.key, keyAlt: outKeyOf.get(p.id)!.alt, pick: checksById.get(p.id)!.key, legacyPick: checksById.get(p.id)!.legacy, legacyKeys: groups.get(checksById.get(p.id)!.legacy),
       request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
     })),
     // 직접 넣은 예정 출금 중 그날 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.

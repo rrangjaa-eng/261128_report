@@ -49,8 +49,8 @@ export interface FourWeeks {
   noBalance?: true;
   /** 어림 예상까지 넣었을 때의 시작 잔액(다음 지급 주에서만 opening 과 다르다). */
   openingExp?: Won;
-  /** 아직 오지 않은 다음 지급 주를 미리 센 것(nextWeek.ts): opening 이 어떻게 나왔는지. today = 장부 잔액, in·out = 이번 지급일(payDate)이 든 주 끝(until)까지의 입금·출금 예정, lines = 그 건별 줄. */
-  ahead?: { payDate: string; until: string; today: Won; in: Won; out: Won; lines: { date: string; label: string; sign: "+" | "−"; amount: Won }[] };
+  /** 아직 오지 않은 다음 지급 주를 미리 센 것(nextWeek.ts): opening 이 어떻게 나왔는지. today = 장부 잔액, in·out = 이번 지급일(payDate)이 든 주 끝(until)까지의 입금·출금 예정, lines = 그 건별 줄, from·plan = 이번 주에 남은 첫날과 자금계획 줄(지난 보고와 바뀐 일정을 견줄 때). */
+  ahead?: { from: string; plan: PlanFlow[]; payDate: string; until: string; today: Won; in: Won; out: Won; lines: { date: string; label: string; sign: "+" | "−"; amount: Won }[] };
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)

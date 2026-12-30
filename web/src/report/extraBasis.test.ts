@@ -59,8 +59,8 @@ function ctxOf(m: ReportModel): ExtraCtx {
 const allOn = (): ExtraStore => everyExtra(readExtras(null));
 interface Pair { html: string; figs: Figure[]; mg: MgmtDoc }
 function pair(screen: ExtraScreen, m: ReportModel, x = ctxOf(m), on = allOn()): Pair {
-  const add = chosenExtras(on, screen, m, x);
-  const { out: html, figs } = collectFigures(() => (screen === "week" ? renderCeoWeek : screen === "month" ? renderCeoMonth : renderCeoYear)(m, st, add));
+  // 고른 항목을 그리는 일까지 모으기 안에서(reportPage ceoDoc 과 같음). 밖에서 그리면 그 숫자를 한 번도 대조하지 않는다.
+  const { out: html, figs } = collectFigures(() => (screen === "week" ? renderCeoWeek : screen === "month" ? renderCeoMonth : renderCeoYear)(m, st, chosenExtras(on, screen, m, x)));
   const c: MgmtCtx = { ceo: figs, edits: [], missing: [], extras: { store: on, ctx: x } };
   return { html, figs, mg: screen === "week" ? renderMgmtWeek(m, st, c) : screen === "month" ? renderMgmtMonth(m, c) : renderMgmtYear(m, c) };
 }
@@ -105,6 +105,32 @@ describe("대표 보고의 모든 항목에 근거가 있다", () => {
     }
     expect(seen).toBeGreaterThanOrEqual(EXTRAS.length + 4);
     expect(bare).toEqual([]);
+  });
+  it("근거에 없는 숫자는 「근거 없음」으로 잡힌다(대표 보고 숫자를 근거로 세지 않는다)", () => {
+    const m = full();
+    m.cardTeams!.depts[0]!.up = { name: "없는 계정", diff: 5_000_000 };
+    expect(pair("month", m).mg.rec.find((r) => r.ref === "x-card.1.up")).toMatchObject({ ok: false, mgmt: null });
+  });
+  it("고른 항목의 숫자가 대조표에 실제로 들어 있다", () => {
+    for (const [s, ids] of [["month", ["x-usable", "x-workload", "x-deadlines", "x-ended", "x-card"]], ["year", ["x-clients", "x-staff"]]] as const) {
+      const got = new Set(pair(s, full()).figs.map((f) => f.ref.split(".")[0]));
+      for (const id of ids) expect(got.has(id), id).toBe(true);
+    }
+  });
+  it("0곳·0건이어도 대표 보고에 적은 숫자는 모두 근거에 있다", () => {
+    const E = 1_000_000, none = { n: 0, names: [], rows: [], now: 0, before: 0, before2: 0 };
+    const cases: [string, (m: ReportModel) => void, object?][] = [
+      ["신규·거래 없음 0곳", (m) => { Object.assign(m.clientChange!, { added: none, gone: none, now: 295 * E, before: 232 * E, before2: 153 * E }); }],
+      ["계속 0곳", (m) => { Object.assign(m.clientChange!, { kept: none, now: 105 * E, before: 72 * E, before2: 43 * E }); }],
+      ["재작년 장부 없음", (m) => { m.clientChange!.old = undefined as never; m.staffCost!.before2 = null as never; }],
+      ["예정 출금·선수금 없음", (m) => { Object.assign(m.usable!, { outs: [], out: 0, tax: 0, taxRough: 0, taxUnknown: 0, held: 0, amount: 860 * E, months: 860 / 90, advance: { total: 0, cost: 0, prepaid: 0, pending: 0, held: 0, rows: [] } }); }],
+      ["늘어난 항목 없음", (m) => { m.cardTeams!.depts[1]!.up = null; }],
+      ["기한·끝난 행사·일감 없음", () => {}, { filings: [], dates: [], projects: [] }],
+    ];
+    for (const [name, cut, x] of cases) for (const s of ["month", "year"] as const) {
+      const m = full(); cut(m);
+      expect(pair(s, m, { ...ctxOf(m), ...x }).mg.rec.filter((r) => !r.ok && !noLines(r)).map((r) => `${name} ${r.ref} ${r.ceo} ${r.mgmt}`)).toEqual([]);
+    }
   });
   it("넣지 않은 항목은 경영관리 보고에도 나오지 않는다", () => {
     const m = full(), ids = pair("month", m, ctxOf(m), setExtra(readExtras(null), "card", "month", true)).mg.bases.map((b) => b.id);

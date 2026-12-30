@@ -1,10 +1,12 @@
 // 주간 대표 보고 「보고 기간」에서 다음 지급 주를 고르면(사용자 지시 2026-12-30): 예상임이 화면·문서에 보이고, 제출 확정은 되지 않는다.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryBackend } from "../localstore";
 import { makeSample } from "../mock/sample";
 import { isoAddDays } from "../calc/util";
 import type { OwnData } from "./fromCalc";
 import type { ReportModel } from "./model";
+import { basisHref } from "./format";
+import { nextWeekModel } from "./nextWeek";
 import { periodOptions, withHistory, weekSnap } from "./reportPage";
 
 vi.mock("./fromCalc", async (orig) => ({ ...(await orig<object>()), buildOwnParts: function* () { yield; return null; } }));
@@ -75,9 +77,34 @@ it("전주 대비는 이번 주 보고와 견준다: 확정한 것이 있으면 
   expect(bare.html).toContain("−7,710만");   // 700만 − 지금 이번 주 출금 8,410만
 });
 
-it("바뀐 일정은 그 보고의 첫 주부터 견준다(이번 주에 끝날 일정을 「없어짐」으로 적지 않는다)", () => {
-  const m = model(), first = m.fourWeeks.weeks[0]!.from, plan = [{ key: "t:1", date: first, kind: "들어옴" as const, label: "가", amount: 10_000_000 }];
-  const lw = { ...weekSnap({ ...m, fourWeeks: { ...m.fourWeeks, plan } }, { added: new Set() }), payDate: m.fourWeeks.payDate };
-  const n = { ...m, fourWeeks: { ...m.fourWeeks, ...m.nextPay!, settled: undefined } } as ReportModel;
-  expect(withHistory(n, { weeks: { [lw.payDate]: lw }, months: {} }).planChanges).toEqual([]);
+describe("바뀐 일정: 이번 주에 남은 예정까지 함께 견준다(시작 잔액에 이미 들어 있으므로)", () => {
+  type F = { key: string; date: string; kind: "들어옴" | "나감"; label: string; amount: number };
+  const base = model(), d1 = base.fourWeeks.weeks[0]!.from, pay = base.fourWeeks.payDate, d2 = base.nextPay!.weeks[0]!.from;
+  const f = (date: string, kind: F["kind"], amount: number, key = "t:1"): F => ({ key, date, kind, label: "가", amount });
+  /** was: 확정한 이번 주 보고의 일정, now: 지금 일정, settled: 그 뒤 장부에 실제로 들고 난 것. */
+  const run = (was: F[], now: F[], settled: F[] = []) => {
+    const withPlan = (plan: F[]) => { const m = model(); m.fourWeeks = { ...m.fourWeeks, plan, settled }; m.nextPay = { ...m.nextPay!, plan: plan.filter((x) => x.date >= d2) }; return m; };
+    const a = withPlan(was), b = withPlan(now), st = { added: new Set<string>() }, asOf = isoAddDays(a.asOf, -3);
+    return withHistory(nextWeekModel(b, b, st)!, { weeks: { [pay]: { ...weekSnap(a, st), payDate: pay, asOf } }, months: {} }).planChanges!.map((x) => [x.before, x.after, x.diff, x.early]);
+  };
+  it("바뀐 것이 없으면 이번 주 일정을 「없어짐」으로 적지 않는다", () => expect(run([f(d1, "들어옴", 100)], [f(d1, "들어옴", 100)])).toEqual([]));
+  it("다음 주 입금·출금이 이번 주로 당겨져도, 이번 주 것이 다음 주로 밀려도 4주 끝 잔액은 그대로라 바뀐 것이 없다", () => {
+    for (const kind of ["들어옴", "나감"] as const) { expect(run([f(d2, kind, 100)], [f(d1, kind, 100)])).toEqual([]); expect(run([f(d1, kind, 100)], [f(d2, kind, 100)])).toEqual([]); }
+  });
+  it("이번 주 금액이 바뀌면 이월 잔액이 달라지므로 보인다", () => expect(run([f(d1, "들어옴", 100)], [f(d1, "들어옴", 70)])).toEqual([[100, 70, -30, 0]]));
+  it("이번 주 몫이 아직 남았는데 다음 주 것이 먼저 들어오면 「일찍 들어옴」이고 잔액 차이는 0", () =>
+    expect(run([f(pay, "들어옴", 10), f(d2, "들어옴", 20)], [f(pay, "들어옴", 10)], [f(isoAddDays(d1, -1), "들어옴", 20)])).toEqual([[30, 10, 0, 20]]));
+});
+
+it("보관한 보고의 근거 링크는 지금 달이 아니라 그 기간의 근거로 간다", () => {
+  expect(basisHref('<a class="ref" href="#mgmt/month" data-basis="x-usable">1억</a><a href="#own/ar">1</a>', "month", "2026-10")).toBe('<a class="ref" href="#mgmt/month/2026-10" data-basis="x-usable">1억</a><a href="#own/ar">1</a>');
+});
+
+it("통장 잔액을 모르면 근거도 「0원에서 시작」이라 하지 않는다(이번 주·다음 지급 주)", async () => {
+  const mark = async (_: unknown, m: ReportModel) => { m.fourWeeks.noBalance = true; m.fourWeeks.opening = 0; m.accounts = []; };
+  for (const hash of [(d: string) => `#mgmt/week/${d}`, () => "#mgmt/week"]) {
+    const { html } = await open("mgmt", hash, mark);
+    expect(html).toContain("통장 잔액을 몰라");
+    expect(html).not.toMatch(/(장부|통장) 잔액( 합계)? (<b>)?0/);
+  }
 });

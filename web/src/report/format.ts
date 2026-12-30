@@ -43,8 +43,8 @@ export const PENDING = `<span class="pending">아직 다 안 입금</span>`;
 export const figE = (r: string, n: Won) => (record(r, n), ref(r, eok(n)));
 /** 근거가 경영관리 보고의 묶음(data-basis)에 있는 숫자(ref 앞 토막이 묶음 id: 「x-usable.out」 → x-usable). 누르면 그 묶음이 서랍에 열린다(main.ts). 주소는 보고 종류를 아는 화면이 채운다(reportPage.ts). text: 빼는 금액·증감처럼 값과 다르게 적을 글. */
 export const figB = (r: string, n: Won, text = eok(n)) => (record(r, n), `<a class="ref" href="#mgmt" data-basis="${esc(r.split(".")[0]!)}">${text}</a>`);
-/** 근거 묶음 링크(figB)를 지금 보는 보고의 종류·기간으로 잇는다. */
-export const basisHref = (html: string, screen: string, arg: string) => html.replaceAll('href="#mgmt" data-basis', `href="#mgmt/${screen}${arg ? `/${encodeURIComponent(arg)}` : ""}" data-basis`);
+/** 근거 묶음 링크(figB)를 지금 보는 보고의 종류·기간으로 잇는다. 보관한 보고는 기간 없이 남은 링크를 그 보고의 기간으로 다시 잇는다. */
+export const basisHref = (html: string, screen: string, arg: string) => html.replace(/href="#mgmt(?:\/[a-z]+)?" data-basis/g, `href="#mgmt/${screen}${arg ? `/${encodeURIComponent(arg)}` : ""}" data-basis`);
 /** 글 속 근거 숫자: 「98,000원」(뒤에 원을 손으로 붙이지 않음). */
 export const figT = (r: string, n: Won) => (record(r, n), ref(r, wonT(n)));
 /** 「확인할 것」의 ref 가 자금 이야기인지(미수 ar 는 화면마다 따로 부르므로 뺌). 할 일(today.ts)과 본인 확인표(views.ts)의 분야 이름이 함께 쓴다. */

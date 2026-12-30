@@ -125,3 +125,11 @@ describe("다음 지급 주", () => {
     expect(d.html).toContain("(예상)");
   });
 });
+
+it("한 원전표를 이번 주와 다음 주에 나눠 내면, 이번 주에 고친 금액이 다음 주 줄에 붙지 않는다", () => {
+  const split = (date: string, amt: number) => ({ ...plan(date, "지급", "나", amt), cd_trade: "0000000009", rmk_fplan: "매입 - 0000000009-2026110101-[지급예정일:2026.12.11]" });
+  const m = own(caps("20261209", [split("20261211", 300), split("20261218", 500)]), "20261209"), [a] = m.payouts, [b] = m.nextPay!.payouts;
+  expect(a!.key).toMatch(/^plan:/);
+  expect(b!.key).toMatch(/^plan:/);
+  expect(a!.key).not.toBe(b!.key);
+});

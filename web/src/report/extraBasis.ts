@@ -11,7 +11,7 @@ import { inAny, LOANS } from "../calc/accounts";
 import { ask, basis, biggest, g, pick, remark, sumOf } from "./basis";
 import { ledgerLoans, loanBal, loanRef, n, secSum } from "./docs";
 import { cardRef, chosenIds, dueOf, endedOf, EXTRAS, raiseRef, workOf, type ExtraCtx, type ExtraId, type ExtraScreen, type ExtraStore } from "./extras";
-import { day, esc, md, month, record } from "./format";
+import { collectFigures, day, esc, md, month, record } from "./format";
 import type { ReportModel, Statement, Won } from "./model";
 
 /** 대조하는 칸: 근거에서 더해 낸 값(원 단위). */
@@ -56,7 +56,7 @@ function usableBasis(m: ReportModel): string {
   }, () => ({ sum: wonT(left),
     say: `통장 잔액 ${eokT(bal)}에서 ${till}까지 나갈 금액 ${eokT(out)}, 세금·보험료 ${eokT(tax)}, 선수금 중 원가로 나갈 금액 ${eokT(held)}을 빼면 <b>${eokT(left)}</b>입니다.${top(big?.name, big?.amount)}`,
     asks: [ask("들어올 금액은 왜 넣지 않았나요?", "입금은 늦어질 수 있어 이미 있는 자금만 셌습니다."), ask("선수금은 왜 빼나요?", "먼저 받은 금액이라 앞으로 그 행사의 원가로 나갑니다. 전액이 아니라 원가로 나갈 몫만 뺐습니다."),
-      ...(u.taxRough || u.taxUnknown ? [ask("세금 금액은 확정인가요?", `추정이 ${cnt(u.taxRough)}건이고, 금액을 몰라 빼지 못한 것이 ${cnt(u.taxUnknown)}건입니다.`)] : [])] }));
+      ...(u.taxRough || u.taxUnknown ? [ask("세금 금액은 확정인가요?", [...(u.taxRough ? [`추정 금액이 ${cnt(u.taxRough)}건 있습니다.`] : []), ...(u.taxUnknown ? [`금액을 몰라 빼지 못한 것이 ${cnt(u.taxUnknown)}건 있습니다.`] : [])].join(" "))] : [])] }));
 }
 
 function workBasis(m: ReportModel, c: ExtraCtx): string {
@@ -109,7 +109,7 @@ function clientsBasis(m: ReportModel): string {
   type Row = (typeof c.rest.rows)[number];
   const cells = (id: string, xs: readonly Row[]) => (two ? v(`x-clients.${id}.before2`, total(xs, (r) => r.before2 ?? 0)) : "") + v(`x-clients.${id}.before`, total(xs, (r) => r.before)) + v(`x-clients.${id}.now`, total(xs, (r) => r.now));
   const rows = all.flatMap(([, , xs]) => xs), now = total(rows, (r) => r.now), before = total(rows, (r) => r.before);
-  return basis(0, "x-clients", "고객 변화", () => g(["구분", "거래처", ...(two ? [`${y - 2}년|n`] : []), `${y - 1}년|n`, `${y}년|n`], all.filter(([, , xs]) => xs.length).flatMap(([id, name, xs]) => [
+  return basis(0, "x-clients", "고객 변화", () => g(["구분", "거래처", ...(two ? [`${y - 2}년|n`] : []), `${y - 1}년|n`, `${y}년|n`], all.filter(([id, , xs]) => xs.length || (id !== "old" && id !== "rest")).flatMap(([id, name, xs]) => [
       ...xs.map((r, i) => tr(td(name) + raw(r.name || "거래처 이름 없음", esc(r.code)) + (two ? n(amt(r.before2 ?? 0)) : "") + n(amt(r.before)) + n(amt(r.now)), pick(`${id}-${r.code || i}`, esc(r.name || name), r.now))),
       tr(`<th colspan="2">${name} 계${id === "rest" ? "" : ` ${cnt(xs.length)}곳`}</th>${cells(id, xs)}`, ` class="subtotal"`)]), sumRow("매출 계", cells("all", rows), 2)) + howOf("clients"),
   () => ({ sum: `신규 ${cnt(c.added.rows.length)}곳, 거래 없음 ${cnt(c.gone.rows.length)}곳`,
@@ -134,9 +134,9 @@ function staffBasis(m: ReportModel): string {
 }
 
 const OF: Record<ExtraId, (m: ReportModel, c: ExtraCtx) => string> = { usable: usableBasis, workload: workBasis, deadlines: dueBasis, ended: endedBasis, card: cardBasis, clients: clientsBasis, staff: staffBasis };
-/** 고른 항목의 [이름, 근거 묶음]을 대표 보고와 같은 차례로. 대표 보고에서 자료가 없어 빠진 항목은 여기서도 빠진다. */
+/** 고른 항목의 [이름, 근거 묶음]을 대표 보고와 같은 차례로. 대표 보고에서 자료가 없어 빠진 항목은 여기서도 빠진다(그려 보며 적힌 대표 숫자는 버린다: 근거 숫자로 세면 근거가 없어도 「일치」가 된다). */
 export const extraItems = (s: ExtraStore, screen: ExtraScreen, m: ReportModel, c: ExtraCtx): [title: string, body: () => string][] =>
-  chosenIds(s, screen).map((id) => EXTRAS.find((x) => x.id === id)!).filter((x) => x.draw(m, c)).map((x) => [x.name, () => OF[x.id](m, c)]);
+  chosenIds(s, screen).map((id) => EXTRAS.find((x) => x.id === id)!).filter((x) => collectFigures(() => x.draw(m, c)).out).map((x) => [x.name, () => OF[x.id](m, c)]);
 
 /** 연말 전망: 확정(장부) + 잔여 확보(결산의 남은 몫 예상) = 연말 전망. */
 export function outlookBasis(m: ReportModel): string {

@@ -179,9 +179,9 @@ export function withHistory(m: ReportModel, h: History, who?: Who, arch: Archive
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
   const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null, ...(pmSnap?.gapN == null ? {} : { gapN: pmSnap.gapN }), ...(pmSnap?.gaps ? { gaps: pmSnap.gaps } : {}) } : pmSnap;
-  // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 이 보고의 첫날(오늘 다음 날, 다음 지급 주는 그 주 월요일) ~ 지난 보고 4주 끝까지 비교.
-  const lwEnd = planEnd(lw);
-  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, m.fourWeeks.weeks[0]?.from ?? isoAddDays(m.asOf, 1), lwEnd,
+  // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교. 다음 지급 주는 시작 잔액에 이번 주 예정이 들어 있으므로 이번 주에 남은 일정까지 함께 견준다(주 사이로 날짜만 옮긴 것은 바뀐 것이 아님).
+  const lwEnd = planEnd(lw), ah = m.fourWeeks.ahead;
+  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, [...(ah?.plan ?? []), ...m.fourWeeks.plan], ah?.from ?? m.fourWeeks.weeks[0]?.from ?? isoAddDays(m.asOf, 1), lwEnd,
     // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
     m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
   // 확정해 낸 보고만 견준다(인쇄만 해 본 기록은 낸 보고가 아니다).
@@ -618,7 +618,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (ch.printed) {
       const d = ch.printed.doc;
       el.innerHTML = d
-        ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`)
+        ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${basisHref(d.html, r.screen, ch.printed.period)}</div>`)
         : withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: "<b>인쇄본 없음</b>" }), `<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`);
       lastRaw = null;
       titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`);
@@ -1013,7 +1013,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     stepClick(mgEl);
     pickUi = mountPicker(mgEl, () => lastMgmt, picked, printReady, (mode) => {
       const r = route("mgmt");
-      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
+      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${chosen(r).next ? " 예상" : ""}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
     mgEl.addEventListener("change", (e) => {
       if (jumped(mgEl, e)) return;

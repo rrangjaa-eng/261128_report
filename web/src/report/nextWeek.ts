@@ -13,6 +13,6 @@ export function nextWeekModel(raw: ReportModel, now: ReportModel, st: ViewState)
   const weeks = projectFourWeeks(fw, pays).weeks.filter((w) => w.to < n.weeks[0]!.from), last = weeks.at(-1)!;
   const { plan: _p, flows: _f, ...rest } = fw;
   return { ...raw, payouts, unplannedRequests, unreadRequests, nextPay: undefined, fourWeeks: { ...rest, ...win, expected: expected.filter((e) => !taken.has(e.id)), opening: last.end, openingExp: last.endExp,
-    ahead: { payDate: fw.payDate, until: last.to, today: fw.opening, in: weeks.reduce((s, w) => s + w.in, 0), out: weeks.reduce((s, w) => s + w.out, 0),
+    ahead: { from: weeks[0]!.from, plan: (fw.plan ?? []).filter((x) => x.date <= last.to), payDate: fw.payDate, until: last.to, today: fw.opening, in: weeks.reduce((s, w) => s + w.in, 0), out: weeks.reduce((s, w) => s + w.out, 0),
       lines: weekRows(now, st, { from: weeks[0]!.from, to: last.to }).filter((r) => !r.rough).map(({ date, label, sign, amount }) => ({ date, label, sign, amount })) } } };
 }

@@ -203,6 +203,8 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
   });
 }
 
+/** 통장 잔액을 모를 때(시산표 없음) 이월 잔액 근거의 글: 0원은 자리만 채운 값이다. */
+const NO_BAL = "통장 잔액을 몰라(시산표가 없음) 0원으로 두고 입금과 출금만 더하고 뺐습니다. 잔액으로 읽지 마세요.";
 function weekCash(m: ReportModel, st: ViewState): string {
   const fw = m.fourWeeks;
   const pays = payoutsOf(m, st).filter((p) => p.checked);
@@ -211,18 +213,18 @@ function weekCash(m: ReportModel, st: ViewState): string {
   // 가. 출발 잔액 = 계좌 합. 다음 지급 주(예상)는 계좌 합에서 이번 주 입출금 예정을 더하고 뺀 값.
   const acc = sumOf(m.accounts.map((a) => ({ amount: a.balance }))), ah = fw.ahead;
   if (ah) { const inn = sumOf(ah.lines.filter((l) => l.sign === "+")), out = sumOf(ah.lines.filter((l) => l.sign === "−")), open = ah.today + inn - out; parts.push(basis(0, "w-open", `예상 이월 잔액(${md(ah.until)} 끝)`, () =>
-    g(["날짜", "구분", "내용", "금액|n"], [`<tr><td class="nowrap">${md(m.asOf)}</td><td>장부 잔액</td><td>${m.accounts.length ? `계좌 ${cnt(m.accounts.length)}개 합계` : "통장 잔액 합계"}</td>${n(amt(ah.today))}</tr>`,
+    g(["날짜", "구분", "내용", "금액|n"], [`<tr><td class="nowrap">${md(m.asOf)}</td><td>장부 잔액</td><td>${m.accounts.length ? `계좌 ${cnt(m.accounts.length)}개 합계` : "통장 잔액 합계"}</td>${n(fw.noBalance ? "모름" : amt(ah.today))}</tr>`,
       ...ah.lines.map((l) => `<tr><td class="nowrap">${md(l.date)}</td><td>${l.sign === "+" ? "입금 예정" : "출금 예정"}</td><td class="raw">${esc(l.label)}</td>${n(l.sign === "+" ? amt(l.amount) : signedAmt(-l.amount))}</tr>`)],
       `<tr><th colspan="3">이번 주 입금 예정 ${amt(inn)} · 출금 예정 ${amt(out)} · 예상 이월 잔액</th>${n(fig("fw-open", open))}</tr>`) +
     remark(`이번 ${day(ah.payDate)} 출금까지 넣은 이번 주 보고의 입출금 예정과 같은 줄.`),
-  () => ({ sum: wonT(open), say: `아직 오지 않은 주라 ${md(m.asOf)} 장부 잔액 ${eokT(ah.today)}에 ${md(ah.until)}까지의 입금 예정 ${eokT(inn)}을 더하고 출금 예정 ${eokT(out)}을 뺀 <b>${eokT(open)}</b>에서 시작합니다.`,
+  () => ({ sum: fw.noBalance ? "모름" : wonT(open), say: fw.noBalance ? NO_BAL : `아직 오지 않은 주라 ${md(m.asOf)} 장부 잔액 ${eokT(ah.today)}에 ${md(ah.until)}까지의 입금 예정 ${eokT(inn)}을 더하고 출금 예정 ${eokT(out)}을 뺀 <b>${eokT(open)}</b>에서 시작합니다.`,
     asks: [ask("실제와 다를 수 있나요?", "그렇습니다. 이번 주 입금이 늦거나 출금이 바뀌면 시작 잔액이 달라집니다. 그 주가 되면 장부 잔액으로 다시 셉니다.")] }))); }
   else parts.push(basis(0, "w-open", "오늘 잔액(출발)", () => m.accounts.length
     ? g(["계좌", "잔액|n"], m.accounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.id)}</span></td>${n(amt(a.balance))}</tr>`), `<tr><th>계좌 합계</th>${n(amt(acc))}</tr>`) +
       (Math.abs(acc - fw.opening) < 0.5 ? remark(`출발 잔액 ${wonT(fw.opening)} = 계좌 합계.`) : remark(`<span class="warn">출발 잔액 ${wonT(fw.opening)}이 계좌 합계와 ${wonT(fw.opening - acc)} 다름.</span>`))
-    : `<p class="plain">${sayHtml(`예금 종류별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
-  () => ({ sum: `${wonT(fw.opening)}`,
-    say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
+    : `<p class="plain">${sayHtml(fw.noBalance ? NO_BAL : `예금 종류별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
+  () => ({ sum: fw.noBalance ? "모름" : `${wonT(fw.opening)}`,
+    say: fw.noBalance ? NO_BAL : `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
     asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 종류별 잔액입니다. 정기예금은 따로 둡니다.")] })));
   // 나. 날짜별 자금계획 + 금요일 출금
   const rows: CashRow[] = fw.plan

@@ -128,14 +128,22 @@ async function withExtension(vp) {
     // 고른 항목의 숫자를 누르면 보고를 떠나지 않고 근거가 열린다(사용자 카드 2026-12-30).
     await li0("usable").locator("> input").check(); await page.waitForTimeout(400);
     const num = page.locator('#report .report-doc a[data-basis="x-usable"]').first();
+    const wholeBtn = () => page.evaluate(() => { const p = [...document.querySelectorAll(".ck-proof")].find((x) => x.getClientRects().length > 0); return p ? p.parentElement.querySelectorAll(".proof-go a").length : null; });
     if (await num.count()) {
       await num.click(); await page.waitForTimeout(400);
       const p = await page.evaluate(() => ({ hash: location.hash, text: [...document.querySelectorAll(".ck-proof")].find((x) => x.getClientRects().length > 0)?.textContent ?? "" }));
       if (p.hash !== "#report/month" || !p.text.includes("쓸 수 있는 자금")) problems.push(`고른 항목 숫자의 근거가 열리지 않음: ${JSON.stringify({ hash: p.hash, text: p.text.slice(0, 80) })}`);
       await page.screenshot({ path: `e2e/out/ex_basis_${vp.name}.png` });
+      if (!(await wholeBtn())) problems.push("넣은 항목의 근거에 「근거 보고서 전체 보기」가 없음");
       await page.keyboard.press("Escape"); await page.waitForTimeout(200);
     } else problems.push("「실제로 쓸 수 있는 자금」 숫자에 근거 링크가 없음");
     await li0("usable").locator("> input").uncheck(); await page.waitForTimeout(400);
+    // 넣지 않은 항목은 옆 칸 미리보기에서 근거를 볼 수 있지만, 근거 보고서에는 없으므로 그리로 가는 단추가 없다.
+    await li0("usable").locator("summary").click(); await page.waitForTimeout(200);
+    await li0("usable").locator('a[data-basis="x-usable"]').first().click(); await page.waitForTimeout(400);
+    if ((await wholeBtn()) !== 0) problems.push("넣지 않은 항목의 근거가 열리지 않거나, 근거 보고서에 없는데 「전체 보기」가 있음");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await li0("usable").locator("summary").click(); await page.waitForTimeout(200);
     await page.locator('#report-side li[data-extra="deadlines"] summary').click();
     const due = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 40); return d.toISOString().slice(0, 10); });
     await page.locator('[data-extra-date] [name="date"]').fill(due); await page.locator('[data-extra-date] [name="what"]').fill("사무실 계약 만료");
