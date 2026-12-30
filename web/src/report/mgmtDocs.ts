@@ -5,19 +5,24 @@
 import { lowestMonth } from "../calc/lowestMonth";
 import type { ExpectedItem, ForecastLine, MonthFlow, Project, ReportModel, TradeRow, Won } from "./model";
 import { teamGp } from "../calc/teamprofit";
-import { howTable, sayHtml, say, type How } from "../calc/how";
-import { payoutsOf, teamName, teamOf, teamMissing, paper, grid, item, sub, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, KO, CAT_HOW, periodEnd, unreadNote } from "./docs";
+import { howTable, sayHtml, say } from "../calc/how";
+import { payoutsOf, teamName, teamOf, teamMissing, paper, n, dot, PAST_NOTE, type ViewState, weekLabel, weekName, pjT, clT, CAT_HOW, periodEnd, unreadNote } from "./docs";
 import { expectedCarry, invoiceHeld, takenReqIds, isFridayPlanOut, isRough, payDayIn, planWindow, payGroups, projectFourWeeks, projectRates, shownProjects, spareCash, withExpected, ledgerRevenue, ledgerCost, lowestDay } from "./derive";
 import { marginRatio } from "../calc/profit";
-import { collectFigures, day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
-import { editId, editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
+import { day, esc, fig, figT, record, md, month, ref, type Figure } from "./format";
+import { ask, basis, basisHtml, biggest, collectBases, edMark, g, howLine, itm, pick, remark, sumOf, type Basis, type BasisText } from "./basis";
+import { bsBasis, extraItems, extraLabel, hasLoans, loansBasis, outlookBasis } from "./extraBasis";
+import type { ExtraCtx, ExtraScreen, ExtraStore } from "./extras";
+import { editValueText, FIELDS, type EditKind, type EditStatus } from "./edits";
 import { isoAddDays, isoMonthEnd as monthLast } from "../calc/util";
 import { BUDGET_CAT, BUDGET_LEFT_HOW, BUDGET_PAY_MONTHS, SPENT_HOW } from "../calc/budget";
-import { earlyWord } from "./changes";
+import { earlyWord, inThenOut } from "./changes";
 import { amt, cnt, eokT, pct, pctPt, signedAmt, signedWonT, unknownNote, wonT } from "../calc/money";
 import { INVOICE_DAYS } from "../calc/unbilled";
 import { opProfit } from "../calc/profit";
 import { gapSummary, gapTotals } from "../calc/profitgap";
+
+export { basisHtml, type Basis };
 
 /** 긴 요청 내용은 앞부분만(전문은 인트라넷 지급요청). */
 const cut = (t: string, k = 70) => (t.length > k ? `${t.slice(0, k)}…` : t);
@@ -51,12 +56,15 @@ function refLabel({ ref: r, value }: Figure, md?: ReportModel): string {
   if (r === "pay") return "금요일 출금 합계";
   if (r === "ar") return "연체 외상매출금 합계";
   if (r === "sales") return "매출";
+  if (r === "fw-open") return "예상 이월 잔액";
   if (r === "fw-low") return "4주 중 가장 적은 잔액";
   if (r === "inout") return !lm ? "지난달 입금·출금" : `지난달 ${Math.abs(value - lm.inTotal) < 0.5 ? "입금" : "출금"} 합계`;
   if (r === "profit-month") return "이달 이익";
   if (r === "profit-ytd") return "올해 누계 이익";
   if (r === "o-dept") return "팀 이익(올해)";
   if (r === "o-dept-gp") return "팀 총이익(올해)";
+  const xl = extraLabel(r, md);
+  if (xl) return xl;
   let x;
   if ((x = m(/^fw-w(\d)$/))) { const w = md?.fourWeeks.weeks[+x[1]!]; return `${w ? weekName(w.from) : `${+x[1]! + 1}주째`} 끝 잔액`; }
   if ((x = m(/^flow-(\d{4})-(\d{2})$/))) return `${x[1]}년 ${+x[2]!}월 말 잔액`;
@@ -74,16 +82,6 @@ function refLabel({ ref: r, value }: Figure, md?: ReportModel): string {
 
 // ───────── 공통 ─────────
 
-/** 괘선 표(금액 단위 「원」은 문서 정보에 한 번). 줄마다 같은 회색 보조 글 「자금계획(원 전표 없음)」이 3줄 이상이면 표 아래 ※ 한 줄로. */
-const NO_SRC = `<span class="sub">자금계획(원 전표 없음)</span>`;
-const g = (cols: string[], rows: string[], foot = "") => {
-  const same = rows.filter((r) => r.includes(NO_SRC)).length >= 3;
-  const rs = same ? rows.map((r) => r.replace(NO_SRC, "")) : rows;
-  return grid(cols, rs.length ? rs : [`<tr><td class="c" colspan="${cols.length}">없음</td></tr>`], foot) + (same ? `<p class="remark">※ 거래처 근거: 자금계획(원 전표 없음).</p>` : "");
-};
-/** 고친 칸 표시(인쇄에도 나옴: 근거 문서는 원자료와 다른 줄을 밝힌다). */
-const edMark = (m: ReportModel, kind: EditKind, key: string | null | undefined, ...fields: string[]) =>
-  key && fields.some((f) => m.edited?.has(editId(kind, key, f))) ? ` <span class="mg-ed">(고침)</span>` : "";
 /** 근거 전표 줄 합이 금액과 다르면 눈에 띄게(같으면 아래 목록 줄 수만). */
 const evCheck = (lines: { amount: Won }[] | undefined, amount: Won) => {
   if (!lines?.length) return `<span class="sub">근거 전표 없음</span>`;
@@ -96,8 +94,6 @@ function evList(m: ReportModel, r: string): string {
   if (!ls?.length) return "";
   return `<details class="mg-ev"><summary>근거 전표 ${cnt(ls.length)}줄</summary><table class="grid mg-evt"><thead><tr><th>날짜</th><th>전표</th><th>계정</th><th>거래처</th><th>적요</th><th class="n">금액</th></tr></thead><tbody>${ls.map((l) => `<tr><td class="nowrap">${l.date ? md(l.date) : ""}</td><td>${esc(l.no)}</td><td>${esc(l.account)}</td><td>${esc(l.client)}</td><td>${esc(l.memo)}</td><td class="n">${amt(l.amount)}</td></tr>`).join("")}</tbody></table></details>`;
 }
-const sumOf = (xs: { amount: Won }[]) => xs.reduce((a, x) => a + x.amount, 0);
-
 /** 자금 줄 하나(4주·6개월 근거). */
 interface CashRow { date: string; kind: "들어옴" | "나감"; label: string; src: string; amount: Won }
 
@@ -138,72 +134,6 @@ function cashTable(sp: CashSpan, head: string, endRef: string | null, open = fal
   return `<details class="mg-fold"${open ? " open" : ""}><summary><span>${head}</span><span class="mg-sum">들어올 ${amt(sp.in)} · 나갈 ${amt(sp.out)} · 끝 잔액 ${amt(sp.end)}</span></summary>${g(["날짜", "구분", "내용", "입금 예정|n", "출금 예정|n", "그날 끝 잔액|n"], rows, `<tr><th colspan="3">${cnt(sp.lines.length)}건 · 끝 잔액</th>${n(amt(sp.in))}${n(amt(sp.out))}${n(endCell)}</tr>`)}</details>`;
 }
 
-// ───────── 근거 묶음(사용자 2026-12-17) ─────────
-// 대표 보고 숫자마다 근거를 「묶음」 하나(번호 1-가 …)로 낸다. 묶음은 문서 안 자리(id="mgb-…"), 대조 숫자(refs), 한 줄 요약(sum),
-// 화면에만 보이는 설명(say·asks, .no-print 라 인쇄에 안 나옴), 줄 하나만 골라 인쇄할 건별 줄(rows)을 갖는다.
-// 목차·고른 것만 인쇄(mgmtPick·reportPage)는 이 목록만 쓴다. 근거 숫자는 아래 표를 그리며 낸 그 값이라 다시 계산하지 않는다.
-
-export interface BasisRow { key: string; label: string; amount: Won }
-export interface Basis {
-  /** 이 묶음의 본문(현황 확인표에서 서랍에 보일 때). */
-  html: string;
-  id: string; no: string; item: string; title: string; refs: string[]; sum: string; say: string; asks: [string, string][]; rows: BasisRow[];
-}
-interface BasisText { sum: string; say: string; asks?: [string, string][] }
-
-let built: Basis[] | null = null;   // finish() 안에서만 모은다
-let curItem = { no: 0, title: "" };
-let cur: Basis | null = null;
-
-/** 설명 글의 읽기 쉬운 금액: 4억 4,770만원 · 0원. */
-const plain = (h: string) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-const ask = (q: string, a: string): [string, string] => [q, a];
-
-/** 항목(1. 2. …). 안의 묶음 번호(1-가)는 이 항목 번호를 쓴다. */
-function itm(no: number, title: string, body: () => string): string {
-  curItem = { no, title };
-  return item(no, title, body());
-}
-
-/** 근거 묶음 하나. body 안의 대조 숫자(fig)가 refs, pick() 줄이 rows. 설명(text)은 body 를 그린 뒤 그 합계·건수로 만든다. */
-function basis(idx: number, id: string, title: string, body: () => string, text: (b: Basis) => BasisText): string {
-  const b: Basis = { id, no: `${curItem.no}-${KO[idx]}`, item: `${curItem.no}. ${plain(curItem.title)}`, title: plain(title), refs: [], html: "", sum: "", say: "", asks: [], rows: [] };
-  const up = cur;
-  cur = b;
-  let out: string;
-  try {
-    const r = collectFigures(body);
-    out = r.out;
-    for (const f of r.figs) record(f.ref, f.value);   // 문서 전체 대조에도 그대로
-    b.refs = [...new Set(r.figs.map((f) => f.ref))];
-  } finally { cur = up; }
-  Object.assign(b, { asks: [], ...text(b) });
-  built?.push(b);
-  const asks = b.asks.length ? `<dl class="mg-asks">${b.asks.map(([q, a]) => `<dt>물으시면 「${q}」</dt><dd>${sayHtml(a)}</dd>`).join("")}</dl>` : "";
-  b.html = `<aside class="mg-say no-print"><p class="mg-say-h">대표님께 이렇게 설명</p><p>${sayHtml(b.say)}</p>${asks}</aside>${out}`;
-  return `<section class="mg-basis" id="mgb-${id}" data-basis="${id}">${sub(idx, title, b.html)}</section>`;
-}
-/** 근거 묶음 하나만(현황 확인표 행 → 오른쪽 서랍). 문서에 그린 그대로. */
-export function basisHtml(doc: MgmtDoc, id: string): { title: string; html: string } | null {
-  const b = doc.bases.find((x) => x.id === id);
-  return b ? { title: b.title, html: b.html } : null;
-}
-
-/** 건별 줄 하나를 골라 인쇄할 수 있게(<tr 뒤에 붙인다). 열쇠 = 묶음 id + 줄 열쇠(코드). */
-function pick(key: string, label: string, amount: Won): string {
-  if (!cur) return "";
-  const k = `${cur.id}:${key}`;
-  cur.rows.push({ key: k, label: plain(label), amount });
-  return ` data-pick="${esc(k)}"`;
-}
-
-/** 건별 줄의 계산 방법: 좁은 칸에 끼지 않게 그 줄 바로 아래 온 너비 줄에 둔다. 고른 것만 인쇄할 때는 앞 줄을 따른다(CSS .mg-how). */
-/** 표 밑 풀이. 이 문서는 본인이 보므로 긴 것은 문장마다 한 줄. */
-const remark = (s: string): string => `<p class="remark">${sayHtml(`※ ${s}`)}</p>`;
-const howLine = (h: How | undefined, cols: number): string => (h?.length ? `<tr class="mg-how"><td colspan="${cols}">${howTable(h)}</td></tr>` : "");
-
-const biggest = <T extends { amount: Won }>(xs: T[]) => xs.reduce<T | undefined>((a, x) => (!a || x.amount > a.amount ? x : a), undefined);
-
 // ───────── 주간 ─────────
 
 function weekPay(m: ReportModel, st: ViewState): string {
@@ -232,7 +162,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
     () => {
       const big = biggest(pays);
       return { sum: `${cnt(pays.length)}건 ${wonT(total)}`,
-        say: `이번 ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 화면에서 체크한 인트라넷 지급요청을 더했습니다.${big ? `\n가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
+        say: `${m.fourWeeks.ahead ? "다음" : "이번"} ${day(m.fourWeeks.payDate)} 출금은 <b>${cnt(pays.length)}건, ${eokT(total)}</b>입니다. 위하고 자금계획에 이날 지급으로 잡힌 건과, 자금 화면에서 체크한 인트라넷 지급요청을 더했습니다.${big ? `\n가장 큰 건은 ${esc(big.client)} ${eokT(big.amount)}입니다.` : ""}`,
         asks: [ask("이 건은 무엇 때문에 나가나요?", "「내용」 칸이 지급 내용, 「지급요청서」 칸이 요청자·요청일입니다. 원문은 인트라넷 지급요청에서 같은 요청 번호로 찾습니다."),
           ...(noReq ? [ask("요청서 없음은 무엇인가요?", `자금계획에는 있지만 짝지은 인트라넷 지급요청서가 없는 ${cnt(noReq)}건입니다. 「거래처·근거」 칸의 자금계획 번호(거래처코드-날짜번호)로 위하고 전표를 찾습니다.`)] : [])] };
     }) +
@@ -240,7 +170,7 @@ function weekPay(m: ReportModel, st: ViewState): string {
       remark("자금계획에 없던 요청 중 자금 화면에서 체크하지 않은 것과, 대표 보고에서 뺀 출금."),
     () => ({ sum: `${cnt(left.length)}건 ${wonT(sumOf(left))}(합계에 없음)`,
       say: `이번 출금 합계에 넣지 않은 ${cnt(left.length)}건(${eokT(sumOf(left))})입니다. 자금계획에 없던 인트라넷 지급요청 중 자금 화면에서 체크하지 않은 것과, 대표 보고에서 뺀 출금입니다.`,
-      asks: [ask("이것도 이번 주에 나가나요?", "체크하지 않은 요청은 이번 금요일 합계에 없습니다. 내보내려면 자금 화면에서 체크하면 대표 보고와 이 근거가 함께 바뀝니다.")] })) : "");
+      asks: [ask("이것도 이번 주에 나가나요?", m.fourWeeks.ahead ? "아직 고르지 않은 요청입니다. 금요일 출금 합계에는 없습니다. 그 주가 되면 자금 화면에서 고릅니다." : "체크하지 않은 요청은 이번 금요일 합계에 없습니다. 내보내려면 자금 화면에서 체크하면 대표 보고와 이 근거가 함께 바뀝니다.")] })) : "");
 }
 
 
@@ -273,19 +203,28 @@ function budgetBasis(m: ReportModel, idx: number, id: string, xs: ExpectedItem[]
   });
 }
 
+/** 통장 잔액을 모를 때(시산표 없음) 이월 잔액 근거의 글: 0원은 자리만 채운 값이다. */
+const NO_BAL = "통장 잔액을 몰라(시산표가 없음) 0원으로 두고 입금과 출금만 더하고 뺐습니다. 잔액으로 읽지 마세요.";
 function weekCash(m: ReportModel, st: ViewState): string {
   const fw = m.fourWeeks;
   const pays = payoutsOf(m, st).filter((p) => p.checked);
   const payTotal = sumOf(pays);
   const parts: string[] = [];
-  // 가. 출발 잔액 = 계좌 합
-  const acc = sumOf(m.accounts.map((a) => ({ amount: a.balance })));
-  parts.push(basis(0, "w-open", "오늘 잔액(출발)", () => m.accounts.length
+  // 가. 출발 잔액 = 계좌 합. 다음 지급 주(예상)는 계좌 합에서 이번 주 입출금 예정을 더하고 뺀 값.
+  const acc = sumOf(m.accounts.map((a) => ({ amount: a.balance }))), ah = fw.ahead;
+  if (ah) { const inn = sumOf(ah.lines.filter((l) => l.sign === "+")), out = sumOf(ah.lines.filter((l) => l.sign === "−")), open = ah.today + inn - out; parts.push(basis(0, "w-open", `예상 이월 잔액(${md(ah.until)} 끝)`, () =>
+    g(["날짜", "구분", "내용", "금액|n"], [`<tr><td class="nowrap">${md(m.asOf)}</td><td>장부 잔액</td><td>${m.accounts.length ? `계좌 ${cnt(m.accounts.length)}개 합계` : "통장 잔액 합계"}</td>${n(fw.noBalance ? "모름" : amt(ah.today))}</tr>`,
+      ...ah.lines.map((l) => `<tr><td class="nowrap">${md(l.date)}</td><td>${l.sign === "+" ? "입금 예정" : "출금 예정"}</td><td class="raw">${esc(l.label)}</td>${n(l.sign === "+" ? amt(l.amount) : signedAmt(-l.amount))}</tr>`)],
+      `<tr><th colspan="3">이번 주 입금 예정 ${amt(inn)} · 출금 예정 ${amt(out)} · 예상 이월 잔액</th>${n(fig("fw-open", open))}</tr>`) +
+    remark(`이번 ${day(ah.payDate)} 출금까지 넣은 이번 주 보고의 입출금 예정과 같은 줄.`),
+  () => ({ sum: fw.noBalance ? "모름" : wonT(open), say: fw.noBalance ? NO_BAL : `아직 오지 않은 주라 ${md(m.asOf)} 장부 잔액 ${eokT(ah.today)}에 ${md(ah.until)}까지의 입금 예정 ${eokT(inn)}을 더하고 출금 예정 ${eokT(out)}을 뺀 <b>${eokT(open)}</b>에서 시작합니다.`,
+    asks: [ask("실제와 다를 수 있나요?", "그렇습니다. 이번 주 입금이 늦거나 출금이 바뀌면 시작 잔액이 달라집니다. 그 주가 되면 장부 잔액으로 다시 셉니다.")] }))); }
+  else parts.push(basis(0, "w-open", "오늘 잔액(출발)", () => m.accounts.length
     ? g(["계좌", "잔액|n"], m.accounts.map((a) => `<tr><td>${esc(a.name)}<span class="sub">${esc(a.id)}</span></td>${n(amt(a.balance))}</tr>`), `<tr><th>계좌 합계</th>${n(amt(acc))}</tr>`) +
       (Math.abs(acc - fw.opening) < 0.5 ? remark(`출발 잔액 ${wonT(fw.opening)} = 계좌 합계.`) : remark(`<span class="warn">출발 잔액 ${wonT(fw.opening)}이 계좌 합계와 ${wonT(fw.opening - acc)} 다름.</span>`))
-    : `<p class="plain">${sayHtml(`예금 종류별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
-  () => ({ sum: `${wonT(fw.opening)}`,
-    say: `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
+    : `<p class="plain">${sayHtml(fw.noBalance ? NO_BAL : `예금 종류별 잔액 없음(시산표가 없음). 출발 잔액 ${wonT(fw.opening)}.`)}</p>`,
+  () => ({ sum: fw.noBalance ? "모름" : `${wonT(fw.opening)}`,
+    say: fw.noBalance ? NO_BAL : `4주 자금은 오늘 회사 통장 잔액 합계 <b>${eokT(fw.opening)}</b>에서 시작합니다.${m.accounts.length ? `\n계좌 ${cnt(m.accounts.length)}개 잔액을 더한 값이고, 통장 사이 이체는 합계에 영향이 없습니다.` : ""}`,
     asks: [ask("어디 잔액인가요?", "장부(위하고 시산표)의 예금 종류별 잔액입니다. 정기예금은 따로 둡니다.")] })));
   // 나. 날짜별 자금계획 + 금요일 출금
   const rows: CashRow[] = fw.plan
@@ -328,7 +267,7 @@ function weekCash(m: ReportModel, st: ViewState): string {
       asks: [ask("확실히 들어오나요?", "아직 자금계획에 잡히지 않은 것이라 어림입니다. 자금계획에 날짜가 잡히면 위 날짜별 표로 옮겨 갑니다.")] })));
   }
   if (m.planChanges?.length) parts.push(basis(4, "w-changes", `지난주 보고보다 바뀐 일정 ${cnt(m.planChanges.length)}건`, () =>
-    g(["구분", "내용", "지난주|n", "지금|n", "잔액에|n"], m.planChanges!.map((x) => `<tr${pick(`${x.kind}|${x.key}`, esc(x.label), x.diff)}><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(amt(x.before))}${n(amt(x.after))}${n(signedAmt(x.diff))}</tr>`)),
+    g(["구분", "내용", fw.ahead ? "이번 주 보고|n" : "지난주|n", fw.ahead ? "다음 주 예상|n" : "지금|n", "잔액에|n"], inThenOut(m.planChanges!).map((x) => `<tr${pick(`${x.kind}|${x.key}`, esc(x.label), x.diff)}><td>${x.kind === "들어옴" ? "입금 예정" : "출금 예정"}</td><td>${esc(x.label)}${earlyWord(x) ? ` ${earlyWord(x)}` : ""}</td>${n(amt(x.before))}${n(amt(x.after))}${n(signedAmt(x.diff))}</tr>`)),
   () => {
     const net = m.planChanges!.reduce((a, x) => a + x.diff, 0);
     return { sum: `${cnt(m.planChanges!.length)}건 잔액에 ${signedWonT(net)}`,
@@ -605,12 +544,13 @@ function missingAnnex(m: ReportModel, missing: string[]): string {
 
 // ───────── 문서 ─────────
 
-export interface MgmtCtx { ceo: Figure[]; edits: EditStatus[]; missing: string[]; teamId?: string }
+/** extras = 대표 보고에 고른 항목과 그 자료. 대표 보고에 넘긴 것과 같은 것을 넘긴다(없으면 고른 항목의 근거도 없음). */
+export interface MgmtCtx { ceo: Figure[]; edits: EditStatus[]; missing: string[]; teamId?: string; extras?: { store: ExtraStore; ctx: ExtraCtx } }
 export interface MgmtDoc { html: string; rec: Recon[]; bases: Basis[] }
 
 /** 대표 보고 질문 한 줄 = 항목: 대표 보고 금액 | 근거 합계 | 일치. */
 const KEYS: Record<MgmtScreen, [string, string][]> = {
-  week: [["pay", "1. 금요일 출금"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 연체 외상매출금"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
+  week: [["pay", "1. 금요일 출금"], ["fw-open", "2. 예상 이월 잔액"], ["fw-low", "2. 4주 중 가장 적은 잔액"], ["ar", "3. 연체 외상매출금"], ["inv", "3. 계산서 미발행"], ["sales", "4. 이번 달 매출"]],
   month: [["inout", "1. 지난달 입금·출금"], ["profit-month", "2. 이달 이익"], ["profit-ytd", "2. 누계 이익"], ["sales", "2. 이달 매출"], ["ar", "3. 입금 예정일이 지난 외상매출금"]],
   year: [["profit-ytd", "1. 올해 이익"]],
   team: [],
@@ -627,11 +567,7 @@ function gist(screen: MgmtScreen, rec: Recon[], m: ReportModel): string {
 }
 
 function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: string; title: string; period: string; body: () => string }): MgmtDoc {
-  const bases: Basis[] = [];
-  const up = built;
-  built = bases;
-  let body: string, figs: Figure[];
-  try { ({ out: body, figs } = collectFigures(o.body)); } finally { built = up; }
+  const { out: body, figs, bases } = collectBases(o.body);
   const rec = reconcile(ctx.ceo, figs, m);
   const html = paper({ m, cls: "mgdoc", kind: o.kind, title: o.title, period: o.period, unit: "원",
     gist: gist(screen, rec, m), body, pending: false,
@@ -639,12 +575,20 @@ function finish(screen: MgmtScreen, m: ReportModel, ctx: MgmtCtx, o: { kind: str
   return { html, rec, bases };
 }
 
+/** 뒤에 더하는 항목: 빈 것은 건너뛰고 no 부터 차례로 번호를 매긴다. 묶음은 항목 번호를 쓰므로 그릴 때 정한다. */
+const more = (no: number, xs: [title: string, body: () => string, has: boolean][]) => xs.filter(([, , has]) => has).map(([t, b], i) => itm(no + i, t, b)).join("");
+/** 대표 보고에 고른 항목마다 한 항목. */
+const chosenItems = (screen: ExtraScreen, m: ReportModel, ctx: MgmtCtx): [string, () => string, boolean][] => {
+  const x = ctx.extras;
+  return x ? extraItems(x.store, screen, m, x.ctx).map(([t, b]) => [t, b, true]) : [];
+};
+
 /** 앞으로 몇 달의 어림 예상 줄(보일 달만). */
 const expectedIn = (m: ReportModel, ms: MonthFlow[]) => { const want = new Set(ms.map((f) => f.month)); return (m.expectedAll ?? []).filter((e) => want.has(e.date.slice(0, 7))); };
 
 export function renderMgmtWeek(m: ReportModel, st: ViewState, ctx: MgmtCtx): MgmtDoc {
   const end = m.fourWeeks.weeks.at(-1)?.to ?? m.fourWeeks.payDate;
-  return finish("week", m, ctx, { kind: "경영-주간", title: `${m.fourWeeks.weeks[0] ? `${weekLabel(m.fourWeeks.weeks[0].from)} ` : ""}주간 경영관리 보고(대표 보고 근거)`, period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
+  return finish("week", m, ctx, { kind: m.fourWeeks.ahead ? "경영-주간예상" : "경영-주간", title: `${m.fourWeeks.weeks[0] ? `${weekLabel(m.fourWeeks.weeks[0].from)} ` : ""}주간 경영관리 보고${m.fourWeeks.ahead ? "(예상)" : ""}(대표 보고 근거)`, period: `${dot(m.fourWeeks.weeks[0]?.from ?? m.asOf)} ~ ${dot(end)} (4주)`,
     body: () => itm(1, `${day(m.fourWeeks.payDate)} 출금`, () => weekPay(m, st)) + itm(2, "향후 4주 자금", () => weekCash(m, st)) + itm(3, "외상매출금", () => receivables(m, "w")) + itm(4, "이번 달 매출", () => salesBasis(m, 0, "w-sales")) });
 }
 
@@ -658,7 +602,7 @@ export function renderMgmtMonth(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
           : monthsBasis(m, win, title, 3, "m-next", "day")) +
         budgetBasis(m, 4, "m-budget", expectedIn(m, win), win.length ? `${month(win[0]!.month, y)}~${month(win.at(-1)!.month, y)}` : "앞으로 3개월")) +
       itm(2, "이익", () => profitBasis(m, 0, "m-pl", true) + salesBasis(m, 1, "m-sales") + teamBasis(m, 2, "m-team", true)) +
-      itm(3, "외상매출금", () => receivables(m, "m")) });
+      itm(3, "외상매출금", () => receivables(m, "m")) + more(4, [["연말 전망", () => outlookBasis(m), !!m.outlook], ...chosenItems("month", m, ctx)]) });
 }
 
 export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
@@ -670,7 +614,8 @@ export function renderMgmtYear(m: ReportModel, ctx: MgmtCtx): MgmtDoc {
       itm(2, "자금", () => yearPast(m) + (rest.length ? monthsBasis(m, rest, `${y}년 남은 달(자금계획 건별)`, 1, "y-rest", null) : "") + monthsBasis(m, m.nextYear, "내년(자금계획 건별)", 2, "y-next", "month") +
         budgetBasis(m, 3, "y-budget", expectedIn(m, span), span.length ? `${month(span[0]!.month, y)}~${month(span.at(-1)!.month, y)}` : "앞으로")) +
       itm(3, "프로젝트 이익", () => projectsAll(m, shownProjects(m.projects), 0, "y-proj", `프로젝트 전체 ${cnt(shownProjects(m.projects).length)}개`) + profitGapBasis(m, 1, "y-gap")) +
-      itm(4, "외상매출금(대표 보고 「외상매출금 및 차입금 현황」)", () => receivables(m, "y")) });
+      itm(4, "외상매출금(대표 보고 「외상매출금 및 차입금 현황」)", () => receivables(m, "y")) +
+      more(5, [["연말 전망", () => outlookBasis(m), !!m.outlook], ["재무 상태(결산 전)", () => bsBasis(m), !!m.statement], ["차입금(대표 보고 「외상매출금 및 차입금 현황」)", () => loansBasis(m), hasLoans(m)], ...chosenItems("year", m, ctx)]) });
 }
 
 export function renderMgmtTeam(m: ReportModel, teamId: string, ctx: MgmtCtx): MgmtDoc {

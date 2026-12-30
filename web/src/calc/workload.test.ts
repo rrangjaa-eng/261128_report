@@ -28,4 +28,10 @@ describe("workload (앞으로 석 달 등록된 행사의 이익 어림 대 고�
     expect(w.months.every((m) => m.rate === null)).toBe(true);
     expect(w.noDate).toBe(1);
   });
+  it("달마다 센 행사와 행사일 없는 건을 줄로 함께 준다, 이익 줄 합 = 그 달 이익", () => {
+    const w = workload([P("a", "2027-01-10", 100, 60), P("b", "2027-01-20", 50, 0), P("c", undefined, 30, 10)], "2026-12-24", 100), m = w.months[0]!;
+    expect(m.rows).toEqual([{ id: "a", name: "a", date: "2027-01-10", quote: 100, budget: 60, profit: 40 }, { id: "b", name: "b", date: "2027-01-20", quote: 50, budget: 0, profit: null }]);
+    expect(m.rows.reduce((s, r) => s + (r.profit ?? 0), 0)).toBe(m.profit);
+    expect(w.undated.map((r) => r.id)).toEqual(["c"]);
+  });
 });

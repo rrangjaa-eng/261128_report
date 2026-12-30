@@ -60,9 +60,9 @@ export function projectFourWeeks(fw: FourWeeks, payouts: Payout[]): Projection {
     expDay.set(e.date, v);
   }
 
-  let bal = fw.opening, balExp = fw.opening;
+  let bal = fw.opening, balExp = fw.openingExp ?? fw.opening;
   const start = fourWeekStart(fw);
-  let low = { date: start, balance: fw.opening }, lowExp = { ...low };
+  let low = { date: start, balance: fw.opening }, lowExp = { date: start, balance: balExp };
   const days: Projection["days"] = [];
   const weeks = fw.weeks.map((w) => {
     let i = 0, o = 0, ei = 0, eo = 0;

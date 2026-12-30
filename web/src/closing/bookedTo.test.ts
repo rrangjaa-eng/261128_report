@@ -70,6 +70,10 @@ describe("연말 예상은 진행 중인 달 장부까지 반영한다", () => {
       expect(m.yearEnd.steps[0]!.amount).toBe(m.outlook.end.revenue);
       expect(m.credit.ratios.find((r) => r.key === "size")!.value).toBe(m.outlook.end.revenue);
       expect(m.outlook.basis).toBe(m.st.to);
+      // 대표 보고 연말 전망의 근거(사용자 2026-12-30): 확정·남은 몫의 줄을 함께 넘기고, 더하면 전망과 같다.
+      const f = m.outlook.from!;
+      expect(f.revenue + f.remain.projects.reduce((s, p) => s + p.revenue, 0)).toBe(m.outlook.end.revenue);
+      expect(f.revenue - f.cogs - f.sga + f.remain.revenue - f.remain.projects.reduce((s, p) => s + p.cost, 0) - f.remain.sga).toBeCloseTo(m.outlook.end.operating, 0);
     });
     // 문제 분석 5-7: 예산 서류의 「올해 예상」은 팀을 모르는 프로젝트까지 넣어 법인세 서류의 연말 예상과 같다.
     it(`${y}: 내년 예산 서류의 올해 예상 = 올해 전망(매출·영업이익)`, () => {

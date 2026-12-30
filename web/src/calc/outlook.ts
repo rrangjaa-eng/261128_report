@@ -1,3 +1,4 @@
+import type { Remaining } from "../closing/remaining";
 import { opProfitCogs, profitPct } from "./profit";
 // 올해 전망(제안서 2차 3장, 사용자 카드 2026-12-11): 연말 매출·영업이익 = 확정 + 확보.
 //   확정 = 장부에 넣은 그해 전표 전부(사용자 카드 2026-12-24, 예전엔 끝난 달까지). 확보 = 결산 「연말 어림」의 남은 몫 예상(closing/remaining.ts, 같은 값을 그대로 받음).
@@ -30,6 +31,8 @@ export interface ReportOutlook extends YearOutlook {
   projects: { code: string; revenue: number; cost: number }[];
   /** 지난달 결산 「연말 어림」 기록의 연말 매출(확정 + 확보). 같은 셈이라 end.revenue 와 견준다. */
   prev: PrevEstimate | null;
+  /** 근거(경영관리 보고): 확정의 매출·원가·판관비와 남은 몫 예상. 위 숫자를 낸 그 값 그대로. */
+  from?: { revenue: number; cogs: number; sga: number; remain: Remaining };
 }
 
 /** 결산 연말 어림 기록(closing-estlog)에서 같은 해·이번 달(YYYYMM) 앞의 마지막 기록.

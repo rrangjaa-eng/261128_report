@@ -42,6 +42,9 @@ export function planChanges(prev: PlanFlow[], cur: PlanFlow[], from: string, to:
     .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || b.early - a.early);
 }
 
+/** 표에 놓는 순서(사용자 2026-12-30): 입금 예정 먼저, 출금 예정 다음. 그 안은 받은 차례(planChanges 의 큰 순) 그대로. 대표 주간·경영관리 보고 공통. */
+export const inThenOut = <T extends { kind: PlanFlow["kind"] }>(xs: readonly T[]): T[] => [...xs.filter((x) => x.kind === "들어옴"), ...xs.filter((x) => x.kind !== "들어옴")];
+
 /** 일찍 들고 난 줄의 글자(대표 주간·경영관리 보고 공통). 아니면 빈 글자. */
 export const earlyWord = (x: { kind: PlanFlow["kind"]; early?: number }) => (x.early ? (x.kind === "들어옴" ? "일찍 들어옴" : "일찍 나감") : "");
 

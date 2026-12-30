@@ -47,6 +47,10 @@ export interface FourWeeks {
   opening: Won;                                   // 오늘 아침 잔액(계좌 합)
   /** 통장 잔액을 모른다(시산표 없음): opening 0 은 자리만 채운 값이다. 잔액으로 보이거나 판단에 쓰지 않는다. */
   noBalance?: true;
+  /** 어림 예상까지 넣었을 때의 시작 잔액(다음 지급 주에서만 opening 과 다르다). */
+  openingExp?: Won;
+  /** 아직 오지 않은 다음 지급 주를 미리 센 것(nextWeek.ts): opening 이 어떻게 나왔는지. today = 장부 잔액, in·out = 이번 지급일(payDate)이 든 주 끝(until)까지의 입금·출금 예정, lines = 그 건별 줄, from·plan = 이번 주에 남은 첫날과 자금계획 줄(지난 보고와 바뀐 일정을 견줄 때). */
+  ahead?: { from: string; plan: PlanFlow[]; payDate: string; until: string; today: Won; in: Won; out: Won; lines: { date: string; label: string; sign: "+" | "−"; amount: Won }[] };
   payDate: string;                                // 이번 금요일
   weeks: { from: string; to: string }[];          // 4개
   flows: { date: string; in: Won; out: Won }[];   // 확정: 날마다 들어올·나갈(자금계획, 금요일 출금 빼고)
@@ -262,6 +266,8 @@ export interface ReportModel {
   // 대표 주간
   payouts: Payout[];
   fourWeeks: FourWeeks;
+  /** 다음 지급일의 출금과 그 주부터 4주(주간 「다음 지급 주 · 예상」의 재료, nextWeek.ts). 이번 주와 같은 규칙으로 만든다. 지난 보고면 없음. */
+  nextPay?: Pick<FourWeeks, "payDate" | "weeks" | "flows" | "expected" | "plan"> & { payouts: Payout[]; unplannedRequests: PaymentRequest[]; unreadRequests: UnreadRequest[] };
   /** 직접 넣은 예정 이체(calc/transfers.ts). 날짜 YYYY-MM-DD, 통장 이름. state: done = 장부에 들어옴(앞뒤 3일), past = 예정일 지남, todo = 아직.
    *  금요일 출금 표에 그날 todo 인 것만 줄로 보인다. 출금 합계·잔액에는 넣지 않는다(사용자 카드 2026-12-17). */
   plannedTransfers: { id: string; date: string; from: string; to: string; amount: number; state: "done" | "past" | "todo" }[];
@@ -370,8 +376,6 @@ export interface ReportModel {
   /** 작년 분개장이 없으면 null. */
   clientChange?: import("../calc/clientchange").ClientChange | null;
   staffCost?: import("../closing/staffcost").StaffCost | null;
-  /** 지난 예상과 실제(예상 기록 fclog): made일에 예상한 on일 잔액과 그날 실제 잔액. 대표 주간 「향후 4주 자금」 아래 한 줄. */
-  fcCheck?: { made: string; on: string; predicted: Won; actual: Won } | null;
   /** early: 지난 보고 뒤 장부에 일찍 들고 나 잔액 차이에서 뺀 몫(changes.ts). */
   planChanges?: PlanChange[] | null;
 }
@@ -388,4 +392,4 @@ export interface PrevYear { year: number; full: PLSum; same: PLSum & { until: st
 export interface Loan { key?: string; name: string; balance: Won; due: string | null; dueFrom?: "입력" | "차입금현황" | null; /** 직접 넣은 만기일의 상태: 완료(만기에 연장, 기본)·예정(연장 예정, 미확정)·상환(만기 상환 예정). */ dueState?: "완료" | "예정" | "상환" | null; /** 만기에 갚는 것(상환 예정이거나 자금계획에 상환이 있음). 아니면 연장으로 본다. */ repay?: boolean; /** 자금계획이 잔액을 다 갚는 날(YYYY-MM-DD). 없으면 그런 계획이 없음. */ payoff?: string; expired: boolean; kind: string; ledger?: Won | null; listed?: Won | null;
   interestAfterDue?: string | null; interestLast?: string | null; repaid?: Won; interest?: Won; pay?: { amount: Won; day: number; how: How } }
 export type { StatementSection, StatementRow } from "../calc/statement";
-export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won } | null; /** 재작년 말(재작년 12/31 시산표). 없으면 null. */ prevEnd2?: { assets: Won; liabilities: Won } | null }
+export interface Statement { asOf: string; rows: StatementRow[]; /** 작년 말(작년 12/31 시산표) 자산·부채 총계. 없으면 null. */ prevEnd?: { assets: Won; liabilities: Won; rows?: StatementRow[] } | null; /** 재작년 말(재작년 12/31 시산표). 없으면 null. */ prevEnd2?: { assets: Won; liabilities: Won; rows?: StatementRow[] } | null }

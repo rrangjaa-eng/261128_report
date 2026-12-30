@@ -17,7 +17,7 @@ import { normalizeJournal, nowBookDate, normDate, projectCode, type JournalLine,
 import { planItems, planMonthOf } from "../calc/parts";
 import { normalizeOpening } from "../calc/ledger";
 import { job } from "../slowly";
-import { startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
+import { taxName, startingCash, forecastWeeks, forecastMonths, onBizDays, type PlanItem, type CashEvent } from "../calc/cashflow";
 import { receivables as calcReceivables, payables as calcPayables, withPriorSettled } from "../calc/receivables";
 import { AR_DAYS, arId, expectedInflows, latePlanOutflows, openPlan, receivedGap, planSettlement, thisWeekFriday, type Book } from "../calc/inflow";
 import { payDayFrom } from "../calc/bizday";
@@ -80,6 +80,7 @@ import { projectStages, requestsVsEvent, stageProjectsFromResults, stageRequests
 import { stagesView } from "../calc/stagesView";
 import { breakeven, monthsFromPL, renderBreakeven } from "../calc/breakeven";
 import { advanceHeld, usableCash } from "../calc/usable";
+import { netOfGross } from "../calc/vat";
 import { clientChange } from "../calc/clientchange";
 import { cardByTeam } from "../calc/cardteam";
 import { staffCost } from "../closing/staffcost";
@@ -383,7 +384,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   // 4주 전망: 세금(끝난 기간 부가세·원천세 등 + 기간 중 쌓인 것)·차입금 만기도 확실한 예상으로(사용자 2026-12-04 「넣어」). 6달 계산의 결과를 그대로 씀.
   // 이번 금요일 직접 넣은 출금은 금요일 출금(payouts)으로 센다: 4주 전망의 예상에서는 빼 두 번 빠지지 않게(6달 전망은 그대로 예상).
   const friManual = fridayManualOut(opts.manualOut ?? [], payDate, asOf), friManualIds = new Set(friManual.map((x) => `manual:${x.id}`));
-  const fw = reuseOut("fw", () => forecastWeeks({ asOf, expected: [...expectedEv.filter((e) => !friManualIds.has(e.id)), ...mf.added, ...mf.taxExpected] }));
+  const allExpected = [...expectedEv, ...mf.added, ...mf.taxExpected];
+  const fw = reuseOut("fw", () => forecastWeeks({ asOf, expected: allExpected.filter((e) => !friManualIds.has(e.id)) }));
 
   // 지급 요청 ↔ 자금계획
   const payById = new Map(payRows.map((r) => [payIdOf(r), r]));
@@ -417,18 +419,25 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   }
   const itemsOf = (v: unknown) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? str((x as RawRow).품목) : str(x))).filter(Boolean).join(", ") : str(v));
   const reqOfPlan = new Map(rvp.matched.map((m) => [m.planId, m.payId]));
-  const planned = plan.items.filter(p => p.direction === "out" && p.date === payDate);
-  const picks = payoutKeys(planned);
-  const groups = new Map<string, string[]>();
-  for (const p of picks) (groups.get(p.legacy) ?? groups.set(p.legacy, []).get(p.legacy)!).push(p.key);
-  const checksById = new Map(planned.map((p, i) => [p.id, picks[i]!]));
-  const outs = planned.filter(p => !paidLate.has(p.id)), outKeys = planEditKeys(outs);
-  const payouts: Payout[] = outs.map((p, i) => ({
-    id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeys[i]!.key, keyAlt: outKeys[i]!.alt, pick: checksById.get(p.id)!.key, legacyPick: checksById.get(p.id)!.legacy, legacyKeys: groups.get(checksById.get(p.id)!.legacy),
-    request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
-  }));
-  // 직접 넣은 예정 출금 중 이번 금요일 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.
-  for (const x of friManual) payouts.push({ id: `manual-${x.id}`, client: x.label, amount: x.amount, key: null, pick: `manual:${x.id}`, request: null, checked: true, project: null, what: MANUAL_OUT_CAT, manual: true });
+  // 고친 값의 열쇠는 출금 전체로 정한다(입금과 같게): 한 원전표를 두 지급일에 나눠 내도 그날 줄만 보고 같은 열쇠를 주지 않게.
+  const outsAll = plan.items.filter((p) => p.direction === "out" && !paidLate.has(p.id)), outKeyList = planEditKeys(outsAll);
+  const outKeyOf = new Map(outsAll.map((p, i) => [p.id, outKeyList[i]!]));
+  /** 지급일(YYYYMMDD) 하루의 출금 줄: 이번 지급일과 다음 지급일이 같은 규칙을 쓴다. manual: 그날 직접 넣은 출금. */
+  const payoutsOn = (day: string, manual: ManualOut[]): Payout[] => {
+    const planned = plan.items.filter(p => p.direction === "out" && p.date === day);
+    const picks = payoutKeys(planned);
+    const groups = new Map<string, string[]>();
+    for (const p of picks) (groups.get(p.legacy) ?? groups.set(p.legacy, []).get(p.legacy)!).push(p.key);
+    const checksById = new Map(planned.map((p, i) => [p.id, picks[i]!]));
+    const outs = planned.filter(p => !paidLate.has(p.id));
+    return [...outs.map((p): Payout => ({
+      id: rid(p.id), client: p.tradeName || p.label, amount: p.amount, key: outKeyOf.get(p.id)!.key, keyAlt: outKeyOf.get(p.id)!.alt, pick: checksById.get(p.id)!.key, legacyPick: checksById.get(p.id)!.legacy, legacyKeys: groups.get(checksById.get(p.id)!.legacy),
+      request: reqOfPlan.has(p.id) ? toRequest(reqOfPlan.get(p.id)!) : null, checked: true, item: p.itemCode, itemName: p.itemName,
+    })),
+    // 직접 넣은 예정 출금 중 그날 것: 금요일 출금 표 줄·합계에(사용자 카드 2026-12-17). 체크 열쇠 manual:<id>.
+    ...manual.map((x): Payout => ({ id: `manual-${x.id}`, client: x.label, amount: x.amount, key: null, pick: `manual:${x.id}`, request: null, checked: true, project: null, what: MANUAL_OUT_CAT, manual: true }))];
+  };
+  const payouts = payoutsOn(payDate, friManual);
   // 자금계획에 없는 지급 요청 중 이번 금요일에 낼지 고를 것만(2026-11-30 실제 자료: 올해 요청이 전부 들어가 있었음).
   // ① 장부에서 이미 나간 것으로 찾은 요청은 뺀다. ② 지급요청일이 오늘~이번 금요일. ③ 지급요청일이 비었으면 등록일이 기준일 2주 전~이번 금요일.
   // 지난 지급요청일인데 장부에서 출금을 못 찾은 요청은 목록에 넣지 않고 점검에 건수로 알린다(이름으로 거래처를 못 찾아 못 맞춘 것이 많음).
@@ -456,23 +465,41 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const dateFixes = inp.payDateFixes ?? [];
   const unplannedRequests = pickReq.map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q);
   // 금액을 못 읽은 승인 전 요청: 자금계획·장부와 금액으로 못 잇고(reconcile 이 뺌) 합계에도 못 넣지만, 사라지지 않게 「금액 모름」 줄로(사용자 카드 Q3 2026-12-23).
-  const unreadRequests: UnreadRequest[] = [...payById.keys()].filter((id) => reqRule(id, "unread-now"))
+  const unreadOf = (want: (id: string) => boolean): UnreadRequest[] => [...payById.keys()].filter(want)
     .map((id) => { const { amount: _a, ...q } = reqSeen(id)!; return { ...q, raw: str(payById.get(id)?.금액) }; });
+  const unreadRequests = unreadOf((id) => reqRule(id, "unread-now"));
 
-  const flowsBy = new Map<string, { in: number; out: number }>();
+  /** 4주 창(after 다음 날~end)의 자금계획: 날마다 합(그 지급일의 출금은 payouts 로 세므로 뺌)과 건별 줄. 이번 주·다음 지급 주가 함께 쓴다. */
+  const planIn = (after: string, end: string, day: string): Pick<ReportModel["fourWeeks"], "flows"> & { plan: PlanFlow[] } => {
+    const by = new Map<string, { in: number; out: number }>(), xs = plan.items.filter((p) => p.date > after && p.date <= end);
+    for (const p of xs) {
+      if (p.direction === "out" && p.date === day) continue;
+      const v = by.get(p.date) ?? { in: 0, out: 0 };
+      if (p.direction === "in") v.in += p.amount; else v.out += p.amount;
+      by.set(p.date, v);
+    }
+    return { flows: [...by].map(([d, v]) => ({ date: iso(d), ...v })), plan: xs.map((p) => ({
+      key: tradeKey(p.tradeCode) ? `t:${tradeKey(p.tradeCode)}` : `item:${p.itemCode}`, date: iso(p.date), kind: p.direction === "in" ? "들어옴" : "나감",
+      label: p.tradeName || p.itemName || p.label, amount: p.amount, ...(p.ref ? { ref: p.ref } : {}),
+    })) };
+  };
+  const isoWeeks = (ws: { from: string; to: string }[]) => ws.map((w) => ({ from: iso(w.from), to: iso(w.to) }));
   const end4 = fw.weeks[3]!.to;   // 4주(달력 주) 끝날
-  for (const p of plan.items) {
-    if (p.date <= asOf || p.date > end4) continue;
-    if (p.direction === "out" && p.date === payDate) continue; // 금요일 출금은 payouts 로
-    const v = flowsBy.get(p.date) ?? { in: 0, out: 0 };
-    if (p.direction === "in") v.in += p.amount; else v.out += p.amount;
-    flowsBy.set(p.date, v);
-  }
-  const planFlows: PlanFlow[] = plan.items.filter((p) => p.date > asOf && p.date <= end4).map((p) => ({
-    key: tradeKey(p.tradeCode) ? `t:${tradeKey(p.tradeCode)}` : `item:${p.itemCode}`, date: iso(p.date), kind: p.direction === "in" ? "들어옴" : "나감",
-    label: p.tradeName || p.itemName || p.label, amount: p.amount, ...(p.ref ? { ref: p.ref } : {}),
-  }));
+  const nowFlows = planIn(asOf, end4, payDate);
   const expected: ExpectedItem[] = fw.expected.map(toExpected);
+  // 다음 지급 주(사용자 지시 2026-12-30): 이번 지급일이 든 주가 끝난 다음 날부터 4주. 시작 잔액은 화면이 고른 체크·고친 값으로 굴린다(nextWeek.ts).
+  const nextPay = ((): ReportModel["nextPay"] => {
+    const cut = past ? undefined : (fw.weeks.find((w) => payDate <= w.to))?.to;
+    if (!cut) return undefined;
+    const day = payDayFrom(addDays(cut, 1)), manual = fridayManualOut(opts.manualOut ?? [], day, asOf), ids = new Set(manual.map((x) => `manual:${x.id}`));
+    const win = reuseOut("fwNext", () => forecastWeeks({ asOf: cut, expected: allExpected.filter((e) => !ids.has(e.id)) }));
+    // 고를 요청: 이번 지급일 뒤에 낼 요청 가운데 지급요청일이 다음 지급일까지인 것. 예상 출금일이 이번 주라 시작 잔액에서 이미 빠진 것은 다시 고르지 않는다.
+    const inThisWeek = new Set(allExpected.filter((e) => e.date <= cut).map((e) => e.id));
+    const until = (id: string, rule: string) => { const { due } = reqWhen(id); return reqRule(id, rule) && !!due && due > payDate && due <= day && !inThisWeek.has(`req:${id}`); };
+    return { payDate: iso(day), weeks: isoWeeks(win.weeks), expected: win.expected.map(toExpected), ...planIn(cut, win.weeks[3]!.to, day), payouts: payoutsOn(day, manual),
+      unplannedRequests: rvp.requestsNotInPlan.filter((q) => until(q.payId, "later")).map((q) => toRequest(q.payId)).filter((q): q is PaymentRequest => !!q),
+      unreadRequests: unreadOf((id) => until(id, "unread")) };
+  })();
 
   // 늦어진 미수: 예정일 지난 자금계획 입금 + 예상 입금일이 지난(자금계획에 없는) 미수 + 그 거래처가 받아 온 것보다 더 밀린 미수(stale, 예상 입금에는 안 넣음)
   const openEv = new Map<string, string>();
@@ -789,7 +816,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
     month: isoM(m.month), in: m.inflow + sIn, out: m.outflow + sOut, end: endOn.get(iso(endOfMonth(m.month)))!, expIn: rIn, expOut: rOut,
     events: [
       ...mf.loanMatches.filter((x) => monthOf(x.due) === m.month).map((x) => ({ date: iso(x.due), kind: "대출 상환" as const, label: x.tradeName, amount: x.amount })),
-      ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: t.label ?? (t.kind === "vat" ? `부가세 ${t.period}` : `원천세 등 ${t.period}`), amount: t.amount! })),
+      ...mf.taxes.filter((t) => t.amount !== null && t.amount > 0 && monthOf(t.due) === m.month).map((t) => ({ date: iso(t.due), kind: "세금" as const, label: taxName(t), amount: t.amount! })),
     ],
     // 자금계획 줄이 하나도 없는 달은 '계획 없음'(실제 2026-11-30: 계획은 12~2월뿐인데 3·4월이 다 있는 것처럼 보였음).
     complete: planGot.has(m.month) && planMonths.has(m.month), ...(planMonths.has(m.month) ? {} : { noPlan: true }), ...(planMonths.has(m.month) && !planInMonths.has(m.month) && m.inflow + sIn === 0 ? { noIn: true as const } : {}),
@@ -836,7 +863,8 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const next = addMonths(monthOf(asOf), 1), nextEnd = endOfMonth(next);   // 「곧 나갈」의 끝: 다음 달 말일
   const inSpan = (d: string) => d > asOf && d <= nextEnd, isPlanOut = (p: PlanItem) => p.direction === "out" && inSpan(planOutOn(p));
   // 선수금 가운데 앞으로 행사 원가로 나갈 몫: 대표 보고 「실제로 쓸 수 있는 자금」과 결산의 배당 판단(soon)이 같은 값을 쓴다.
-  const advance = advanceHeld({ asOf, opening, lines, allLines: allYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut), share: budget.costShare });
+  const advance = advanceHeld({ asOf, opening, lines, allLines: allYears, prepaid: pre, payables: apTrades, planned: plan.items.filter(isPlanOut),
+    requests: expectedEv.flatMap((e) => (e.source === "payment" && e.project && inSpan(e.date) ? [{ code: e.project.code, amount: netOfGross(e.amount) }] : [])), share: budget.costShare });
   // 만기에 갚는 차입처: 「만기 상환 예정」으로 정했거나 자금계획에 상환이 잡힌 것(loanForecastRows 의 planned, 6개월 밖도). 배당 판단·회사 기한이 함께 읽는다.
   const repay = new Set([...lb.loans.filter(willRepay).map((b) => b.key), ...loanFc.planned.keys()]);
   // 자금계획이 다 갚는 차입처(갚는 날)와 만기일을 직접 넣은 차입처(넣은 날)는 전망과 같은 줄(장부 잔액), 나머지는 차입금현황의 줄마다.
@@ -1293,7 +1321,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
 
   yield;
   // ── 조언 ──
-  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: fw.weeks.map((w) => ({ from: iso(w.from), to: iso(w.to) })), flows: [...flowsBy.entries()].map(([d, v]) => ({ date: iso(d), ...v })), expected, plan: planFlows, settled: settledMoves, ...(cashAt ? { cashAt } : {}) };
+  const fourWeeks: ReportModel["fourWeeks"] = { opening: start.balance ?? 0, ...(start.balance === null ? { noBalance: true as const } : {}), payDate: iso(payDate), weeks: isoWeeks(fw.weeks), expected, ...nowFlows, settled: settledMoves, ...(cashAt ? { cashAt } : {}) };
   // 잔액 조언은 대표 보고 「4주 중 가장 적은 잔액」과 같은 한 벌(projectFourWeeks: 자금계획 + 확실한 예상 + 금요일 출금)에서. 통장 잔액을 모르면 하지 않음.
   const fwLow = start.balance === null ? null : projectFourWeeks(fourWeeks, payouts).low;
   const holds = holdChecks(checks, srcHolds);
@@ -1312,7 +1340,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const model: ReportModel = {
     company: "", asOf: iso(asOf), sample: false, minCash: opts.minCash,   // null = 정하지 않음(사용자 카드 2026-12-17), 0 으로 바꾸지 않음
     soon, runway: past ? null : runwayOf(inp, today, soon),
-    payouts,
+    payouts, ...(nextPay ? { nextPay } : {}),
     plannedTransfers, manualPast: pastManualOut(opts.manualOut ?? [], payDate, asOf).map(({ id, date, label, amount }) => ({ id, date, label, amount })), banks,
     fourWeeks,
     overdue,
@@ -1396,7 +1424,7 @@ function* buildOwnYear(raw: Captures, today: string, opts: OwnOpts = { minCash: 
   const be = breakeven(monthsFromPL([...bePrior, ...pl.filter((p) => p.month <= thisMonth)], provisional), year);
   model.breakeven = past ? null : be;
   // 대표에게 알릴 새 항목(사용자 2026-12-27, 보고서에 넣을지는 본인이 고른다: report/extras.ts). 오늘 기준인 둘은 지난 보고에 없다.
-  model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, taxes: mf.taxes, fixed: be.sgaAvg }) : null;
+  model.usable = soon ? usableCash({ asOf, until: soon.nextEnd, balance: soon.balance, advance, outs: [...mf.events, ...expectedEv.filter((e) => !isRough(e)), ...mf.taxExpected], taxes: mf.taxes, taxPlanIds: corpPlanIds, fixed: be.sgaAvg }) : null;
   model.fixedAvg = past ? null : be.sgaAvg;
   model.cardTeams = cardByTeam(span, isoM(thisMonth));
   model.clientChange = clientChange(prevSpan, lines, year, ytdEnd, prev2.lines);

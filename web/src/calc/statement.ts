@@ -92,12 +92,12 @@ export function bookedTo(lines: readonly { date: string }[], asOf: string): stri
   return to;
 }
 
-/** 시산표의 자산·부채 총계(작년 말 비교용). 못 읽으면 null. */
-export function trialTotals(trial: RawRow[] | null): { assets: number; liabilities: number } | null {
+/** 시산표의 자산·부채 총계와 그 계정별 줄(작년 말 비교용). 못 읽으면 null. */
+export function trialTotals(trial: RawRow[] | null): { assets: number; liabilities: number; rows: StatementRow[] } | null {
   const rows = statementRows(trial, "00000000", [], "00000000");
   if (!rows || !rows.length) return null;
   const sum = (ss: StatementSection[]) => rows.filter((r) => ss.includes(r.section)).reduce((a, r) => a + r.amount, 0);
-  return { assets: sum(["유동자산", "비유동자산"]), liabilities: sum(["유동부채", "비유동부채"]) };
+  return { assets: sum(["유동자산", "비유동자산"]), liabilities: sum(["유동부채", "비유동부채"]), rows: rows.filter((r) => r.section.endsWith("자산") || r.section.endsWith("부채")) };
 }
 
 /** cost = 원가 + 판관비, sga = 그 가운데 판관비. */

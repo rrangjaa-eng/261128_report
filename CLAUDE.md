@@ -23,7 +23,9 @@
 | `web/src/printpick.ts` · `web/src/toast.ts` | 손익·세금 네 화면의 인쇄 고르기(지금 보는 것만·골라서·전부, 미리보기) · 아래 한 줄 알림과 되돌리기. |
 | `web/src/report` | 대표 보고·경영관리 보고. |
 | `web/src/report/who.ts` | 보고서의 작성·수신 이름을 읽고 결재란(`signBox`)을 그리는 한 곳(업무 보고·대표 보고·경영관리 보고·배당 판단). 저장과 고치는 창은 업무일지(`worklog.paper`, `worklog/ui.ts` `editWho`) 하나. |
+| `web/src/report/nextWeek.ts` | 주간 보고 「다음 지급 주 · 예상」. 이번 주 모델에서 한 주를 굴려 만든다(다음 지급일 출금·4주 창은 `fromCalc.ts` `nextPay`). 새로 계산하지 않는다. |
 | `web/src/report/extras.ts` | 대표 보고서에 넣을지 본인이 고르는 항목 일곱 가지의 목록·표·고른 상태. 셈은 `calc/usable`·`workload`·`ended`·`cardteam`·`clientchange` 와 `closing/deadlines`·`staffcost` 에 하나씩. |
+| `web/src/report/basis.ts` · `extraBasis.ts` | 경영관리 보고의 근거 묶음을 그리는 도구 한 벌 · 골라 넣는 항목과 연말 전망·차입금·재무 상태의 근거 묶음(항목 코드 `x-…`). 셈은 다시 하지 않고 같은 계산의 건별 줄을 더해 대표 보고 숫자와 대조한다. 근거 없는 항목은 `extraBasis.test.ts` 가 막는다. |
 | `web/src/report/editsBox.ts` | 대표 보고 옆 「고친 곳」 표. 그리기만. 고친 값·줄 이름은 `report/edits.ts`(`editStatus`), 노란 줄과 되돌리기는 `reportPage.ts`. |
 | `web/src/report/cashSheet.ts` | 자금 화면 4주 표(3개월은 월간 보고와 같은 달 합계). 줄·확인할 것은 대표 보고 모델과 `readiness.ts` 를 읽기만 한다. |
 | `web/src/report/incomeSheet.ts` · `requestSheet.ts` · `web/src/planchg/sheet.ts` · `web/src/transfer/sheet.ts` | 자금 안쪽 표 넷(입금 예정·지급 요청·자금계획 변동·대량이체 파일). 그리기만. 지급 요청 표의 옆 단추 「요청 안 올라온 지급」·「매입 증빙 없는 요청」은 보고 모델의 `planNoRequest`·`unbooked` 를 읽기만 한다. 입금 목록은 `report/incoming.ts`, 확인할 것은 `readiness.ts`, 계좌·나누기·저장은 `transfer/ui.ts` 에 있다. |

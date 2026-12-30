@@ -217,7 +217,7 @@ export function budgetOutlook(res: ProjectResults, projects: Project[], asOf: st
           else when = `지급예정일이 없고, 등록일 ${md(q.reg)} + ${d.days}일이 이미 지나 다음 금요일`;
         }
       }
-      const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)",
+      const ev: CashEvent = { id: `req:${q.id}`, date, direction: "out", amount: q.amount, source: "payment", label: `[${r.code}] ${q.partner} 지급 요청(장부·자금계획에 없음)`, cat: "지급 요청(장부에 없음)", project: { code: r.code, name: p.name },
         how: howRows(["금액", q.amount, "인트라넷 지급요청서 금액 그대로(부가세 포함)"], ["넣은 까닭", "대표 승인 전이고, 이 프로젝트의 장부 원가·판관비·미지급금에 같은 금액 전표가 없음"],
           ["같은 금액이란", "요청 금액, ÷1.1(부가세 뺀 금액), 원천세 뗀 금액"], took, ["날짜", when]) };
       if (!dated) ev.dateAssumed = true;

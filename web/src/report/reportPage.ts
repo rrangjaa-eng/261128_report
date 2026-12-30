@@ -9,13 +9,14 @@ import type { ReportModel } from "./model";
 import type { PayoutChecks } from "../payouts/checks";
 import { payoutOff } from "../payouts/keys";
 import type { ViewState } from "./docs";
+import { nextWeekModel } from "./nextWeek";
 import { renderCeoMonth, renderCeoWeek, renderCeoYear, renderTeam, projection, teamOf, teamPicker, linkToOwn } from "./docs";
 import { buildOwnParts, type OwnData } from "./fromCalc";
 import { job, type Job } from "../slowly";
 import { profitOf, sum } from "./derive";
 import { gapRows } from "../summary";
 import { monthCheck, taxOf, weekCheck, type ReportCheck } from "./readiness";
-import { dayLong, dowOf, esc, md, collectFigures } from "./format";
+import { basisHref, dayLong, dowOf, esc, md, collectFigures } from "./format";
 import { basisHtml, renderMgmtWeek, renderMgmtMonth, renderMgmtYear, renderMgmtTeam, type MgmtCtx, type MgmtDoc } from "./mgmtDocs";
 import { evPages, mountPicker, prunePicked, tocHtml, type Picked } from "./mgmtPick";
 import { planReceivedOn, reportBlocks } from "./gate";
@@ -24,7 +25,7 @@ import type { PlanFlow } from "./model";
 import { signBox, whoLine, type Who } from "./who";
 import { pastTexts, applyEdits, resetRow, dropUnused, undoEdit, editRowId, editStatus, liveEdits, mergeEdits, readEdits, rowOf, setRow, FIELDS, EDITS_KEY, editValueText, type EditDoc, type EditKind, type EditStatus, type Edits, type Val } from "./edits";
 import { editsBox } from "./editsBox";
-import { EXTRAS_KEY, chosenExtras, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
+import { EXTRAS_KEY, chosenExtras, everyExtra, extrasPanel, isDate, moveExtra, readExtras, setExtra, type DateDraft, type ExtraCtx, type ExtraId, type ExtraStore } from "./extras";
 import { deadlineHints } from "../closing/deadlines";
 import { editEvent, mgmtPrintEvent, reportPrintEvent } from "../worklog/events";
 import type { SiteEvent } from "../worklog/model";
@@ -107,7 +108,7 @@ function archiveOptions(doc: Arch | undefined, k: string, label: string) {
 
 /** 「보고 기간」 고르기 목록. cur: 지금 보고의 기간(주간 지급일·월간 YYYY-MM·연간 YYYY). 값 ""는 지금 보고. */
 /** o.prevYear: 작년 분개장의 해. 지금 보고의 바로 앞 해면 그해 연간·달 보고를 장부로 다시 셀 수 있음(사용자 2026-12-04, 연도 넘어갈 때 점검 #25). */
-export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: string } = {}): { value: string; label: string }[] {
+export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { prevYear?: string; /** 다음 지급일(YYYY-MM-DD): 주간에서 미리 볼 수 있는 앞날은 이 한 주뿐 */ next?: string } = {}): { value: string; label: string }[] {
   const arch = a[screen] ?? {};
   const printed = (k: string, label: string) => archiveOptions(arch[k], k, label);
   if (screen === "month") {
@@ -136,13 +137,16 @@ export function periodOptions(screen: ArchScreen, cur: string, a: Archive, o: { 
   // 주간: 바로 앞 지급 주를 그 출금일 전날 기준으로 다시 센다(사용자 카드 2026-12-17 「지급 주 고르기」·「지급 전 자료로 뽑기」).
   const prev = weekBefore(cur), again = { value: prev, label: `${md(prev)} 지급 주 · ${md(isoAddDays(prev, -1))} 기준 재계산` };
   const pw = (ks: string[]) => ks.flatMap((k) => printed(k, `${md(k)} 지급 주`));
-  return [now, ...pw(keys.filter((k) => k >= cur)), again, ...pw(keys.filter((k) => k < cur))];   // 날짜순: 이번 주 인쇄본 → 앞 주 다시 셈 → 지난 인쇄본
+  const ahead = o.next ? [{ value: o.next, label: `${md(o.next)} 지급 주 · 예상` }] : [];   // 아직 오지 않은 다음 지급 주(사용자 지시 2026-12-30)
+  return [...ahead, now, ...pw(keys.filter((k) => k >= cur)), again, ...pw(keys.filter((k) => k < cur))];   // 날짜순: 이번 주 인쇄본 → 앞 주 다시 셈 → 지난 인쇄본
 }
 /** 주소의 주간 기간이 「바로 앞 지급 주」일 때만 그 주로 다시 센다(목록에 없는 날짜·주가 넘어간 옛 주소는 지금 보고). */
 export const pickedWeek = (period: string, curPay: string | undefined): string | undefined => (curPay && period === weekBefore(curPay) ? period : undefined);
 /** 주간 지급일(YYYY-MM-DD)의 바로 앞 지급일. */
 export const weekBefore = (payDate: string) => toIso(prevPayFriday(payDate.replace(/-/g, "")));
 
+/** 주소가 고른 기간. until: 그 달 말일까지, week: 바로 앞 지급 주, next: 다음 지급 주(예상), printed: 보관본. */
+interface Chosen { until?: string; week?: string; next?: true; printed: { period: string; doc: Arch | null } | null; period: string }
 /** 지금 보고의 숫자(다음 보고에서 비교할 것). */
 export function weekSnap(m: ReportModel, st: ViewState): WeekSnap {
   const pj = projection(m, st);
@@ -170,23 +174,20 @@ const before = <T>(xs: Record<string, T>, key: string): T | null => {
   return k ? xs[k]! : null;
 };
 /** 모델에 지난 보고 숫자를 붙인 사본. */
-export function withHistory(m: ReportModel, h: History, log: FcLog = {}, who?: Who, arch: Archive = {}): ReportModel {
+export function withHistory(m: ReportModel, h: History, who?: Who, arch: Archive = {}): ReportModel {
   const lw = before(h.weeks, m.fourWeeks.payDate);
   const pmSnap = m.prevMonth ? h.months[m.prevMonth.month] ?? null : before(h.months, m.lastMonth.month);
   // 지난달 숫자는 자료에서 계산한 값이 기본. 밀린 돈처럼 지금 계산할 수 없는 것만 그 달 인쇄 기록에서 채운다.
   const prevMonth = m.prevMonth ? { ...m.prevMonth, overdue: m.prevMonth.overdue ?? pmSnap?.overdue ?? null, ...(pmSnap?.gapN == null ? {} : { gapN: pmSnap.gapN }), ...(pmSnap?.gaps ? { gaps: pmSnap.gaps } : {}) } : pmSnap;
-  // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교.
-  const lwEnd = planEnd(lw);
-  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, m.fourWeeks.plan, isoAddDays(m.asOf, 1), lwEnd,
+  // 바뀐 일정: 지난 보고의 4주 일정과 지금 일정을 오늘 다음 날 ~ 지난 보고 4주 끝까지 비교. 다음 지급 주는 시작 잔액에 이번 주 예정이 들어 있으므로 이번 주에 남은 일정까지 함께 견준다(주 사이로 날짜만 옮긴 것은 바뀐 것이 아님).
+  const lwEnd = planEnd(lw), ah = m.fourWeeks.ahead;
+  const changes = lw?.plan && m.fourWeeks.plan && lwEnd ? planChanges(lw.plan, [...(ah?.plan ?? []), ...m.fourWeeks.plan], ah?.from ?? m.fourWeeks.weeks[0]?.from ?? isoAddDays(m.asOf, 1), lwEnd,
     // 지난 보고 뒤 장부에 일찍 들고 난 몫은 잔액 차이가 아니다. 기준일을 남기지 않은 옛 기록은 금요일 7일 전으로 본다.
     m.fourWeeks.settled ? { since: lw.asOf ?? isoAddDays(lw.payDate, -7), moves: m.fourWeeks.settled } : undefined) : null;
-  // 지난 예상과 실제: 1주 전 예상을 fclog.accuracy 한 규칙(장부 7일 지난 날 채점)으로. 예상 기록이 없는 날은 그 장부일 인쇄 기록의 예상(중복 계산 묶음 9).
-  const a1 = accuracy(scoreLog(log, h), m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt)[0];
-  const fcCheck = a1?.made && a1.predicted != null ? { made: a1.made, on: a1.on, predicted: a1.predicted, actual: a1.actual } : null;
   // 확정해 낸 보고만 견준다(인쇄만 해 본 기록은 낸 보고가 아니다).
   const sent = (month: string) => (arch.month?.[month]?.confirmed ? h.months[month] : undefined);
   const drift = m.past ? [] : [...driftOf(sent(m.lastMonth.month), monthSnap(m)), ...driftOf(m.prevMonth ? sent(m.prevMonth.month) : undefined, m.prevMonth)];
-  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), fcCheck, planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
+  return { ...m, ...(who ? { who } : {}), ...(drift.length ? { drift } : {}), planChanges: changes, lastWeek: lw ? { payTotal: lw.payTotal, opening: lw.opening, low: lw.low, end4w: lw.end4w, overdue: lw.overdue, sales: lw.sales,
     payDate: lw.payDate, asOf: lw.asOf, at: lw.at, in4w: lw.in4w, out4w: lw.out4w, plan: lw.plan } : null, prevMonth };
 }
 
@@ -199,7 +200,7 @@ function scoreLog(log: FcLog, h: History): FcLog {
 }
 /** 예상 정확도(화면에만, 접힘): 1·2·4주 전 예상과 오늘 실제, 지금까지 평균 오차율, 1주 전 예상과의 차이를 원인별로. */
 export function accuracyNote(m: ReportModel, fclog: FcLog, h: History = { weeks: {}, months: {} }): string {
-  const log = scoreLog(fclog, h);   // 보고서 「지난 예상과 실제」 줄과 같은 기록
+  const log = scoreLog(fclog, h);
   const rows = accuracy(log, m.asOf, m.fourWeeks.opening, m.fourWeeks.cashAt);
   const on = rows[0]!.on;
   const n = Object.keys(log).length;
@@ -380,6 +381,12 @@ function weekNote(payDate: string, c: import("../localstore").Captures): string 
   return `<p class="meta no-print report-past${n.late ? " report-miss" : ""}"${n.late ? ` role="alert"` : ""}>${say(n.text)}</p>`;
 }
 
+/** 다음 지급 주(예상) 안내 한 줄. */
+function nextNote(m: ReportModel): string {
+  const a = m.fourWeeks.ahead!, n = m.unplannedRequests.length;
+  return `<p class="meta no-print report-past">${say(`아직 오지 않은 ${md(m.fourWeeks.payDate)} 지급 주를 지금 자료로 미리 센 예상입니다. 시작 잔액은 ${md(a.until)}까지의 입출금 예정을 모두 반영한 금액입니다. 제출 확정은 그 주가 되면 할 수 있습니다.${n ? `\n자금계획에 없는 지급 요청 ${cnt(n)}건은 출금 합계에 없고, 그 주가 되면 자금 화면에서 고릅니다.` : ""}`)}</p>`;
+}
+
 /** 다시 계산한 지급 주에는 그 지급일의 체크만 반영한다. 원본 모델과 현재 주 선택은 그대로 둔다. */
 export function checkedReport(model: ReportModel, st: ViewState, checks: PayoutChecks) {
   const saved = checks[model.fourWeeks.payDate.replace(/-/g, "")];
@@ -418,6 +425,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
   const whoDrawn: { report?: string; mgmt?: string } = {};   // 두 화면이 저마다 마지막에 그린 이름
   let edHtml = "";   // 옆 칸 「고친 곳」(지금 보고에만)
   let lastRaw: ReportModel | null = null;   // 지금 화면이 쓰는 원자료 모델(월간은 그 달 모델)
+  let shownBasis: (() => MgmtDoc) | null = null;   // 지금 화면에 그린 대표 보고의 근거(누를 때 만든다). 보관본은 그때 근거를 남기지 않아 없음
   let lastMgmt: MgmtDoc | null = null;   // 마지막으로 그린 경영관리 보고(목차·고른 것 인쇄가 씀)
   const picked: Picked = new Map();   // 경영관리 보고에서 고른 근거 묶음·줄(종류·기간을 바꿔도 같은 묶음이면 남음)
   let pickUi: { drawn: () => void } | null = null;   // 목차·고르기(그린 뒤 줄 고르기 칸을 붙임)
@@ -455,11 +463,21 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { st, checks } = own.state();
     return base && checks && base !== data.model ? checkedReport(base, st, checks) : { model: base, st };
   }
-  /** 이 보고에서 고친 것의 상태. 이 보고에 없는 줄은 열어 볼 수 있는 다른 보고(이번 주·바로 앞 주·월간)에서 찾아본다. 거기 있으면 쓰는 고침이라 지우자고 하지 않는다. */
+  /** 다음 지급 주(예상) 모델: 이번 주에 고친 값·체크까지 반영한 끝 잔액에서 이어진다. */
+  const nextModel = (data: OwnData): ReportModel | null => nextWeekModel(data.model, applyEdits(data.model, edits, "week"), own.state().st);
+  /** 고른 기간의 원래 모델. 대표 보고·경영관리 보고·제출 확정이 함께 쓴다. */
+  const baseOf = (sc: Screen, ch: Chosen, data: OwnData, until = ch.until): ReportModel | null =>
+    ch.next ? nextModel(data) : ch.week ? weekModel(ch.week) : sc === "month" || (sc === "year" && until) ? monthModel(until) : data.model;
+  /** 전주 비교에 쓸 지난 보고 숫자. 다음 지급 주의 「전주」는 이번 주 보고: 확정한 것이 있으면 그것, 없으면 지금 이번 주 숫자(기록에는 남기지 않는다). */
+  const histOf = (ch: Chosen, data: OwnData): History => {
+    const k = data.model.fourWeeks.payDate;
+    return !ch.next || hist.weeks[k] ? hist : { ...hist, weeks: { ...hist.weeks, [k]: weekSnap(applyEdits(data.model, edits, "week"), own.state().st) } };
+  };
+  /** 이 보고에서 고친 것의 상태. 이 보고에 없는 줄은 열어 볼 수 있는 다른 보고(이번 주·다음 지급 주·바로 앞 주·월간)에서 찾아본다. 거기 있으면 쓰는 고침이라 지우자고 하지 않는다. */
   const lastWeek = (data: OwnData) => weekJob(weekBefore(currentPeriod("week", data)));
   const others = (data: OwnData) => [lastWeek(data), monthJob()];
   function editsOf(m: ReportModel, data: OwnData, sc: EditDoc): EditStatus[] {
-    try { return editStatus(m, edits, () => [data.model, ...others(data).map((j) => j.now()?.model ?? null)], sc); }
+    try { return editStatus(m, edits, () => [data.model, nextModel(data), ...others(data).map((j) => j.now()?.model ?? null)], sc); }
     // 다른 보고를 못 세면 빠졌는지 알 수 없다: 알리고, 이 자료에 있는 것만으로 보고서는 연다.
     catch (e) { failed("다른 보고에서 고친 줄을 찾지 못했습니다")(e); return liveEdits(editStatus(m, edits, undefined, sc)); }
   }
@@ -483,7 +501,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     return liveEdits(st);
   }
   /** 이 주소가 고른 기간. month: 지난 달이면 그 달 말일(until). printed: 인쇄본 보기. */
-  function chosen(r: { screen: Screen; arg: string }): { until?: string; week?: string; printed: { period: string; doc: Arch | null } | null; period: string } {
+  function chosen(r: { screen: Screen; arg: string }): Chosen {
     const p = r.screen === "team"
       ? (r.arg.startsWith("@") && r.arg.includes("/p") ? { period: r.arg.split("/")[0], printed: true } : null)
       : parsePeriod(r.screen, r.arg);
@@ -500,7 +518,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       return { until, printed: null, period: until ? p.period : "" };
     }
     if (r.screen === "week") {   // 지난 지급 주: 그 출금일 전날 기준으로 다시 센다
-      const week = pickedWeek(p.period, own.state().data?.model.fourWeeks.payDate);
+      const now = own.state().data?.model;
+      if (now?.nextPay && p.period === now.nextPay.payDate) return { next: true, printed: null, period: p.period };   // 아직 오지 않은 다음 지급 주(예상)
+      const week = pickedWeek(p.period, now?.fourWeeks.payDate);
       return week ? { week, printed: null, period: week } : { printed: null, period: "" };
     }
     const until = r.screen === "month" ? pastMonthEnd(p.period) : undefined;
@@ -521,7 +541,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 작년 분개장의 해(첫 줄의 날짜). 지금 보고의 바로 앞 해일 때만 그해 보고를 다시 센다.
     const row = Object.values(own.state().captures.wehago_journal_prev?.parts ?? {}).flatMap((p) => p.rows as Record<string, unknown>[]).find((x) => /^\d{4}/.test(String(x.da_date ?? "")));
     const prevYear = row ? String(row.da_date).slice(0, 4) : undefined;
-    return cur ? periodOptions(screen, cur, arch, prevYear ? { prevYear } : {}) : [];
+    return cur ? periodOptions(screen, cur, arch, { ...(prevYear ? { prevYear } : {}), next: data.model.nextPay?.payDate }) : [];
   }
 
   // 종이 아래 문서번호: @page 는 글 속 값을 못 읽고, 글 속 <style> 은 보안 규칙(CSP)이 막으므로 인쇄 직전에 변수로 넘긴다.
@@ -576,7 +596,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 줄을 고치는 창이 열려 있으면 닫힐 때 그린다: 이름이 오거나 자료를 다시 계산해도 적던 값이 사라지지 않게.
     if (rowOpen()) { drawLater = true; return; }
     drawLater = false; drawnAt = location.hash;
-    submittable = null;
+    submittable = null; shownBasis = null;
     extraHtml = "";
     edHtml = ""; drawn++; whoDrawn.report = whoKey();
     const rows = listRows();
@@ -598,35 +618,34 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     if (ch.printed) {
       const d = ch.printed.doc;
       el.innerHTML = d
-        ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${d.html}</div>`)
+        ? withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>${d.confirmed ? "제출 확정본" : "이전 인쇄본"}</b> · ${md(seoulDayOf(d.at))} · 그때 장부 ${md(d.asOf)}까지`, printId: "report-reprint" }), `<p class="meta no-print report-past">${md(seoulDayOf(d.at))}에 ${d.confirmed ? "제출 확정한 문서입니다." : "인쇄를 요청한 문서입니다. 제출 여부는 확인되지 않았습니다."} 그 뒤 장부가 바뀌었으면 지금 숫자와 다를 수 있습니다.</p><div class="report-doc">${basisHref(d.html, r.screen, ch.printed.period)}</div>`)
         : withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: "<b>인쇄본 없음</b>" }), `<section class="block"><h2>인쇄본 없음</h2><p class="meta">이 기간에 인쇄한 보고가 없습니다.</p></section>`);
       lastRaw = null;
       titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]} 인쇄본`);
       return;
     }
-    const base = ch.week ? weekModel(ch.week) : r.screen === "month" || (r.screen === "year" && ch.until) ? monthModel(ch.until) : data.model;
+    const base = baseOf(r.screen, ch, data);
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { el.innerHTML = withSide(reportBar({ tab: "report", screen: r.screen, rows, ...per, state: `<b>자료 없음</b> · ${asOf}` }), ""); return; }
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
     const past = yp ? `<p class="meta no-print report-past">${say(`${yp}년 장부로 재계산한 연간 보고입니다(지금 장부일 ${md(raw.past!.latest)}). 그때 자금계획은 남아 있지 않아 앞날 항목은 비웁니다.${arch.year?.[yp] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
       : raw.past ? `<p class="meta no-print report-past">${say(`${md(raw.lastMonth.month + "-01")}~${md(raw.asOf)} 장부로 재계산한 ${+raw.lastMonth.month.slice(5)}월 보고입니다(지금 장부일 ${md(raw.past.latest)}). 그때 자금계획은 남아 있지 않아 앞으로 6개월 항목은 비웁니다.${arch.month?.[raw.lastMonth.month] ? `\n당시 문서는 기간 칸에서 보관본을 고르세요.` : ""}`)}</p>`
-      : ch.week ? weekNote(ch.week, captures) : "";
+      : ch.next ? nextNote(raw) : ch.week ? weekNote(ch.week, captures) : "";
     // 대표 보고에서 고친 값을 덮어쓴 사본으로 그린다(본인 확인표 모델은 그대로).
     lastRaw = raw.past ? null : raw;
     const m = applyEdits(raw, edits, r.screen);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
-    // 본인이 넣기로 고른 항목(extras.ts). 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다.
-    const src = ui.sources?.(), ex: ExtraCtx = { filings: ch.week || raw.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates),
-      projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
-    const added = r.screen === "team" ? [] : chosenExtras(extras, r.screen, mh, ex);
-    if (r.screen !== "team") extraHtml = extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft, ordering });
-    const doc = linked(r.screen === "week" ? renderCeoWeek(mh, st, added) : r.screen === "month" ? renderCeoMonth(mh, st, added) : r.screen === "year" ? renderCeoYear(mh, st, added) : renderTeam(mh, r.arg), m, data.model);
-    const fc = r.screen === "week" ? accuracyNote(m, fclog, hist) : "";
+    const mh = withHistory(m, histOf(ch, data), ui.who?.get().paper, arch);
+    const ex = extraCtx(m, base, data, !!(ch.week || ch.next));
+    if (r.screen !== "team") extraHtml = basisHref(extrasPanel(extras, r.screen, mh, ex, { open: extraOpen, readonly: !!backend.isView?.(), draft: dateDraft, ordering }), r.screen, r.arg);
+    shownBasis = () => mgmtDoc(r.screen, mh, st, r.arg, { ceo: [], edits: [], missing: [], extras: { store: everyExtra(extras), ctx: ex } });
+    const doc = basisHref(linked(ceoDoc(r.screen, mh, st, r.arg, ex), m, data.model), r.screen, r.arg);
+    const fc = r.screen === "week" && !ch.next ? accuracyNote(m, fclog, hist) : "";
     const tip = editing ? `<p class="meta no-print report-edit-tip">${sayHtml(`테두리 친 줄을 누르면 고칩니다. 원자료는 그대로 두고 대표 보고에만 씁니다. 고친 것은 보고서 옆 「고친 곳」에 모입니다.`)}</p>` : "";
     edSt = raw.past ? [] : editsNow(raw, data, doc, r.screen);
     const ed = raw.past ? false : editing;
-    const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
-    const canConfirm = !backend.isView?.() && !ed && (r.screen !== "team" || !!teamOf(m,r.arg));
+    const state = yp ? `<b>${yp}년 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : ch.next ? `<b>${md(raw.fourWeeks.payDate)} 지급 주 · 예상</b> · 장부 ${md(raw.asOf)}까지` : ch.week ? `<b>${md(raw.fourWeeks.payDate)} 지급 주</b> · 장부 ${md(raw.asOf)}까지 · * 표시는 잠정` : raw.past ? `<b>${+raw.lastMonth.month.slice(5)}월 다시 셈</b> · 장부 ${md(raw.asOf)}까지` : `<b>지금 보고</b> · ${asOf} · * 표시는 잠정`;
+    const canConfirm = !backend.isView?.() && !ed && !ch.next &&   // 예상은 낸 보고가 아니라 확정·비교 기록으로 남기지 않는다
+      (r.screen !== "team" || !!teamOf(m,r.arg));
     const printId = raw.past && !yp ? "report-reprint" : "report-print";
     const key = canConfirm && printId === "report-print" ? submitKey(r.screen, m, r.arg) : "";
     if (key) submittable = { screen: r.screen, key };
@@ -640,6 +659,19 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     titled("report", docTitle(el) ?? `대표 보고 ${SCREENS.find(([k]) => k === r.screen)![1]}`);
   }
 
+  /** 본인이 고른 항목(extras.ts)의 자료. 신고 일정은 오늘 기준이라 지난 보고를 다시 셀 때는 넘기지 않는다. 대표 보고와 그 근거가 함께 쓴다. */
+  function extraCtx(m: ReportModel, base: ReportModel | null, data: OwnData, otherWeek: boolean): ExtraCtx {
+    const src = ui.sources?.();
+    return { filings: otherWeek || m.past ? null : src?.filings ?? null, dates: extras.dates, hints: deadlineHints(src?.entries ?? [], extras.dates), projects: base === data.model ? m.projects : applyEdits(data.model, edits).projects };
+  }
+  /** 대표 보고 한 장(고른 항목까지). 화면과 경영관리 보고의 대조가 같은 글을 쓴다. */
+  function ceoDoc(sc: Screen, m: ReportModel, st: ViewState, arg: string, ex: ExtraCtx): string {
+    if (sc === "team") return renderTeam(m, arg);
+    const added = chosenExtras(extras, sc, m, ex);
+    return sc === "week" ? renderCeoWeek(m, st, added) : sc === "month" ? renderCeoMonth(m, st, added) : renderCeoYear(m, st, added);
+  }
+  const mgmtDoc = (sc: Screen, m: ReportModel, st: ViewState, arg: string, ctx: MgmtCtx): MgmtDoc =>
+    sc === "week" ? renderMgmtWeek(m, st, ctx) : sc === "month" ? renderMgmtMonth(m, ctx) : sc === "year" ? renderMgmtYear(m, ctx) : renderMgmtTeam(m, arg, ctx);
   /** 숫자 링크를 근거 화면에 실제로 있는 줄로만(docs.ts linkToOwn). */
   const linked = (html: string, m: ReportModel, now: ReportModel) => linkToOwn(html, m, now, (ref) => !own.partOf || own.partOf(ref) !== null);
   /** 「경영관리 보고」(#mgmt/…): 대표 보고와 같은 모델(고친 값·지난 보고 포함)로 근거를 그리고, 대표 보고 숫자를 모두 대조한다. */
@@ -661,7 +693,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       return;
     }
     const ch = chosen(r);
-    const base = ch.week ? weekModel(ch.week) : r.screen === "year" && ch.until ? monthModel(ch.until) : r.screen === "month" ? monthModel(ch.printed ? pastMonthEnd(ch.printed.period) : ch.until) : data.model;
+    const base = baseOf(r.screen, ch, data, r.screen === "month" && ch.printed ? pastMonthEnd(ch.printed.period) : ch.until);
     const per = { periodId: "mgmt-period", options: periodOpts(r.screen, data).filter((x) => !x.value.includes("/p")), sel: ch.printed ? ch.printed.period : ch.period };
     const { model: raw, st } = picksOf(base, data);
     if (!raw) { mgEl.innerHTML = bar({ ...per, state: "<b>자료 없음</b>" }); return; }
@@ -669,17 +701,18 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const last = lastNeeded(raw, data);
     if (last) { const mine = ++mgmtTurn; mgEl.innerHTML = bar({ ...per, state: "계산하는 중입니다." }); void last().then(() => { if (mine === mgmtTurn) drawMgmt(); }).catch(failed("경영관리 보고를 그리지 못했습니다")); return; }
     const m = raw.past ? raw : applyEdits(raw, edits, r.screen);
-    const mh = withHistory(m, hist, fclog, ui.who?.get().paper, arch);
-    // 대표 보고를 같은 방법으로 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
-    const ceo = collectFigures(() => r.screen === "week" ? renderCeoWeek(mh, st) : r.screen === "month" ? renderCeoMonth(mh, st) : r.screen === "year" ? renderCeoYear(mh, st) : renderTeam(mh, r.arg)).figs;
-    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen), missing: data.missing };
-    const doc = r.screen === "week" ? renderMgmtWeek(mh, st, ctx) : r.screen === "month" ? renderMgmtMonth(mh, ctx) : r.screen === "year" ? renderMgmtYear(mh, ctx) : renderMgmtTeam(mh, r.arg, ctx);
+    const mh = withHistory(m, histOf(ch, data), ui.who?.get().paper, arch);
+    const ex = extraCtx(m, base, data, !!(ch.week || ch.next));
+    // 대표 보고를 같은 방법으로(고른 항목까지) 그려 누르는 숫자를 모두 모은다(화면에는 내지 않음).
+    const ceo = collectFigures(() => ceoDoc(r.screen, mh, st, r.arg, ex)).figs;
+    const ctx: MgmtCtx = { ceo, edits: editsOf(raw, data, r.screen), missing: data.missing, extras: { store: extras, ctx: ex } };
+    const doc = mgmtDoc(r.screen, mh, st, r.arg, ctx);
     lastMgmt = doc;
     const bad = doc.rec.filter((x) => !x.ok).length;
     const picker = r.screen === "team" && mh.teams.length ? teamPicker(mh, teamOf(mh, r.arg)?.id ?? r.arg, "mgmt-team-pick", "rv-per rv-team", true) : "";
     const warn = bad ? `<p class="meta no-print report-miss mg-bad" role="alert">${sayHtml(`대표 보고 숫자 ${cnt(bad)}개가 근거 합계와 어긋나 인쇄를 막았습니다. 붙임 1 대조표를 보세요.`)}</p>` : "";
     const yp = r.screen === "year" && raw.past ? raw.asOf.slice(0, 4) : "";
-    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : ch.week ? weekNote(ch.week, captures) : "";
+    const past = yp ? `<p class="meta no-print report-past">${yp}년 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past!.latest)}).</p>` : raw.past ? `<p class="meta no-print report-past">${+raw.lastMonth.month.slice(5)}월 말일까지 장부로 다시 센 근거입니다(지금 장부일 ${md(raw.past.latest)}).</p>` : r.screen !== "month" && ch.printed ? `<p class="meta no-print report-past">인쇄본의 근거는 남기지 않아 지금 보고의 근거를 보입니다.</p>` : ch.next ? nextNote(raw) : ch.week ? weekNote(ch.week, captures) : "";
     const state = `<b>${bad ? `어긋남 ${cnt(bad)}개` : `대조 ${cnt(doc.rec.length)}개 모두 일치`}</b> · ${yp ? `${yp}년 다시 셈` : raw.past ? `${+raw.lastMonth.month.slice(5)}월 말일까지 다시 셈` : `장부 ${md(raw.asOf)}까지`}`;
     prunePicked(picked, doc.bases);
     // 고른 것만 인쇄·근거 전표 줄까지(사용자 2026-12-17). 어긋남이 있으면 인쇄를 모두 막는다.
@@ -700,8 +733,9 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     // 연간: 1월에 장부로 다시 센 작년 보고도 제출본으로 남긴다(연도 넘어갈 때 점검 #23). 열쇠·장부일은 그 보고의 해·장부일.
     const yUntil = r.screen === "year" ? chosen(r).until : undefined;
     if (r.screen === "year") out.year = yUntil ? yUntil.slice(0, 4) : data.model.asOf.slice(0, 4);
-    const wk = r.screen === "week" ? chosen(r).week : undefined;
-    const base = wk ? weekModel(wk) : r.screen === "month" || yUntil ? monthModel(yUntil) : data.model;
+    const ch = chosen(r), wk = ch.week;
+    if (ch.next) return null;   // 다음 지급 주(예상)는 확정하지 않는다
+    const base = baseOf(r.screen, ch, data, yUntil);
     const { model, st } = picksOf(base, data);
     const html = docHtml();
     if (!model || !html || !g.ok(HIST) || !g.ok(ARCH) || !g.ok(EDITS_KEY) || !g.ok(EXTRAS_KEY) || backend.isView?.()) return null;
@@ -979,7 +1013,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     stepClick(mgEl);
     pickUi = mountPicker(mgEl, () => lastMgmt, picked, printReady, (mode) => {
       const r = route("mgmt");
-      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
+      if (r && lastMgmt) onEvent?.(mgmtPrintEvent({ at: new Date().toISOString(), screen: `${SCREENS.find(([k]) => k === r.screen)?.[1] ?? r.screen}${chosen(r).next ? " 예상" : ""}${mode === "pick" ? " 고른 근거" : ""}`, figures: lastMgmt.rec.length, ok: lastMgmt.rec.filter((x) => x.ok).length }));
     });
     mgEl.addEventListener("change", (e) => {
       if (jumped(mgEl, e)) return;
@@ -995,7 +1029,7 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
     const { data } = own.state();
     if (!data) return null;
     const { model: raw, st } = picksOf(kind === "week" ? data.model : monthModel(), data);
-    return raw ? { m: withHistory(applyEdits(raw, edits, kind), hist, fclog, ui.who?.get().paper, arch), st } : null;
+    return raw ? { m: withHistory(applyEdits(raw, edits, kind), hist, ui.who?.get().paper, arch), st } : null;
   }
 
   return {
@@ -1038,6 +1072,8 @@ export function mountReport(el: HTMLElement, backend: Backend & { isView?: () =>
       const now = nowModel(kind), ctx: MgmtCtx = { ceo: [], edits: [], missing: [] };
       return now && basisHtml(kind === "week" ? renderMgmtWeek(now.m, now.st, ctx) : renderMgmtMonth(now.m, ctx), id);
     },
+    /** 지금 보는 대표 보고·옆 칸 숫자의 근거: 그 보고와 같은 모델. 아직 넣지 않은 항목도 옆 칸에서 미리 볼 수 있다. */
+    basisHere: (id: string): { title: string; html: string } | null => shownBasis && basisHtml(shownBasis(), id),
     /** 보고서 목록 「낸 것」: 제출 확정본. */
     printed: () => confirmedList(arch),
     /** 백업에서 인쇄 기록 등을 되살린 뒤: 다음 show 때 다시 읽는다. */

@@ -161,7 +161,7 @@ describe("자료가 비었을 때 틀린 말을 적지 않는다(코드 검토 2
     const h = renderCeoYear(debt(makeSample(), 3e8), st());
     expect(row(h, "채권·채무").join("|")).toBeTruthy();
     expect(text(h)).toMatch(/차입금 3억 — 장부 기준/);
-    expect(text(h)).toContain("장부 잔액 3억(차입처별 내역 없음)");
+    expect(h.replace(/<[^>]+>/g, "")).toContain("장부 잔액 3억(차입처별 내역 없음)");
     expect(text(renderCeoYear(debt(makeSample(), 0), st()))).toMatch(/차입금 — — 없음/);
   });
   it("날짜별 잔액이 없거나 달 중간에 끊겨도 월간 보고가 나온다", () => {

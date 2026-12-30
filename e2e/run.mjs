@@ -119,11 +119,31 @@ async function withExtension(vp) {
     const see = () => page.evaluate(() => ({ items: [...document.querySelectorAll("#report-side li[data-extra]")].map((x) => x.dataset.extra).join(), on: [...document.querySelectorAll("#report-side li[data-extra] > input:checked")].length,
       heads: [...document.querySelectorAll("#report .report-doc h2")].map((h) => h.textContent), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth }));
     const has = (s, w) => s.heads.some((h) => /^\d+\. /.test(h) && h.includes(w));
+    const li0 = (id) => page.locator(`#report-side li[data-extra="${id}"]`);
     await at();
     const a = await see();
     if (a.items !== "usable,workload,deadlines,ended,card" || a.on || has(a, "회사 기한")) problems.push(`처음 상태가 「모두 넣지 않음」이 아님: ${JSON.stringify(a)}`);
     await page.locator('#report-side li[data-extra="deadlines"] > input').check(); await page.waitForTimeout(400);
     if (!has(await see(), "회사 기한")) problems.push("고른 항목이 보고서에 들어가지 않음");
+    // 고른 항목의 숫자를 누르면 보고를 떠나지 않고 근거가 열린다(사용자 카드 2026-12-30).
+    await li0("usable").locator("> input").check(); await page.waitForTimeout(400);
+    const num = page.locator('#report .report-doc a[data-basis="x-usable"]').first();
+    const wholeBtn = () => page.evaluate(() => { const p = [...document.querySelectorAll(".ck-proof")].find((x) => x.getClientRects().length > 0); return p ? p.parentElement.querySelectorAll(".proof-go a").length : null; });
+    if (await num.count()) {
+      await num.click(); await page.waitForTimeout(400);
+      const p = await page.evaluate(() => ({ hash: location.hash, text: [...document.querySelectorAll(".ck-proof")].find((x) => x.getClientRects().length > 0)?.textContent ?? "" }));
+      if (p.hash !== "#report/month" || !p.text.includes("쓸 수 있는 자금")) problems.push(`고른 항목 숫자의 근거가 열리지 않음: ${JSON.stringify({ hash: p.hash, text: p.text.slice(0, 80) })}`);
+      await page.screenshot({ path: `e2e/out/ex_basis_${vp.name}.png` });
+      if (!(await wholeBtn())) problems.push("넣은 항목의 근거에 「근거 보고서 전체 보기」가 없음");
+      await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    } else problems.push("「실제로 쓸 수 있는 자금」 숫자에 근거 링크가 없음");
+    await li0("usable").locator("> input").uncheck(); await page.waitForTimeout(400);
+    // 넣지 않은 항목은 옆 칸 미리보기에서 근거를 볼 수 있지만, 근거 보고서에는 없으므로 그리로 가는 단추가 없다.
+    await li0("usable").locator("summary").click(); await page.waitForTimeout(200);
+    await li0("usable").locator('a[data-basis="x-usable"]').first().click(); await page.waitForTimeout(400);
+    if ((await wholeBtn()) !== 0) problems.push("넣지 않은 항목의 근거가 열리지 않거나, 근거 보고서에 없는데 「전체 보기」가 있음");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(200);
+    await li0("usable").locator("summary").click(); await page.waitForTimeout(200);
     await page.locator('#report-side li[data-extra="deadlines"] summary').click();
     const due = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 40); return d.toISOString().slice(0, 10); });
     await page.locator('[data-extra-date] [name="date"]').fill(due); await page.locator('[data-extra-date] [name="what"]').fill("사무실 계약 만료");
@@ -143,7 +163,7 @@ async function withExtension(vp) {
     const c = await see();
     if (c.on || has(c, "회사 기한") || (await page.locator("[data-date-del]").count())) problems.push(`뺀 항목·지운 기한이 남음: ${JSON.stringify(c)}`);
     await pickExtras(page, problems);
-    // 순서 바꾸기: 바꾼 차례가 옆 칸과 보고서에 함께 나오고 새로고침 뒤에도 남는다. 주간(항목 하나)에는 단추가 없다.
+    // 순서 바꾸기: 바꾼 차례가 옆 칸과 보고서에 함께 나오고 새로고침 뒤에도 남는다. 주간(항목 없음)에는 단추가 없다.
     await at();
     const li = (id) => page.locator(`#report-side li[data-extra="${id}"]`), tail = async () => (await see()).heads.map((h) => h.replace(/^\d+\. /, "")).filter((h) => /^(실제로 쓸 수 있는 자금|회사 기한)/.test(h)).map((h) => h.slice(0, 2)).join();
     await li("usable").locator("> input").check(); await page.waitForTimeout(300); await li("deadlines").locator("> input").check(); await page.waitForTimeout(300);
@@ -163,7 +183,7 @@ async function withExtension(vp) {
     if (o.items !== "deadlines,usable,workload,ended,card" || (await tail()) !== "회사,실제") problems.push(`바꾼 차례가 남지 않음: ${o.items} / ${await tail()}`);
     for (const id of ["usable", "deadlines"]) { await li(id).locator("> input").uncheck(); await page.waitForTimeout(300); }
     await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
-    if (await page.locator("[data-ex-order]").count()) problems.push("항목이 하나인 주간에 순서 바꾸기 단추가 있음");
+    if (await page.locator("[data-ex-order]").count()) problems.push("넣을 항목이 없는 주간에 순서 바꾸기 단추가 있음");
   });
   // 보고서(승인 시안 2026-12-25): 넓은 화면은 메뉴로 오면 먼저 낼 보고 + 오른쪽 내기 전 확인표·낸 것, 종류는 위 단추 한 줄. 휴대폰은 목록 한 화면.
   await step(`보고서 · ${vp.name} · 종류 단추·보고·내기 전 확인표`, page, log, async (problems) => {
@@ -182,7 +202,7 @@ async function withExtension(vp) {
     if (!/^#report\//.test(s.hash) || s.nav || !s.doc || s.on !== s.hash || s.tabs !== 6 || !s.printed || !s.beside) problems.push(`넓은 화면 보고서 메뉴가 보고+옆 칸이 아님: ${JSON.stringify(s)}`);
     if (s.hash === "#report/week" && (!s.rows || s.rows !== s.home)) problems.push(`보고서 옆 확인표 줄 수가 현황과 다름: ${JSON.stringify(s)}`);
     // 옆 확인표의 근거는 보고를 떠나지 않고 서랍에 열린다. 연간에는 확인표 없이 낸 것만.
-    await page.locator("#report-side a[data-basis]").first().click(); await page.waitForTimeout(400);
+    await page.locator("#report-check a[data-basis]").first().click(); await page.waitForTimeout(400);
     const d = await page.evaluate(() => ({ hash: location.hash, proof: [...document.querySelectorAll(".ck-proof")].some((x) => x.getClientRects().length > 0) }));
     if (d.hash !== s.hash || !d.proof) problems.push(`옆 확인표 근거가 서랍에 열리지 않음: ${JSON.stringify(d)}`);
     await page.keyboard.press("Escape"); await page.waitForTimeout(200);
@@ -1079,6 +1099,25 @@ async function payWeek(page, log, vp) {
     if (!st.note.includes(`${md} 지급 주를`)) problems.push(`고른 주 안내 줄이 없음(${st.note})`);
     if (!st.doc) problems.push("고른 주 보고서가 없음");
     await page.screenshot({ path: `${OUT}payweek_${vp.name}.png` }).catch(() => {});
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(300);
+  });
+  // 아직 오지 않은 다음 지급 주(사용자 지시 2026-12-30): 예상임이 보이고, 확정 단추는 없고, 근거가 모두 맞는다.
+  await step(`대표 주간 · ${vp.name} · 다음 지급 주 고르기`, page, log, async (problems) => {
+    await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(400);
+    const v = await page.evaluate(() => [...document.querySelectorAll("#report-period option")].find((o) => o.textContent.endsWith("지급 주 · 예상"))?.value);
+    if (!v) { problems.push("보고 기간에 다음 지급 주가 없음"); return; }
+    await page.selectOption("#report-period", v); await page.waitForTimeout(600);
+    const got = await page.evaluate(() => ({ hash: location.hash, note: document.querySelector("#page-reports .report-past")?.textContent ?? "", doc: document.querySelector("#page-reports .report-doc")?.textContent ?? "", confirm: !!document.querySelector("#report-confirm"), print: !!document.querySelector("#report-print"), wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+    if (!got.hash.endsWith(`/${v}`)) problems.push(`주소가 다음 지급 주로 안 바뀜(${got.hash})`);
+    if (!got.note.includes("미리 센 예상")) problems.push(`예상이라는 안내 줄이 없음(${got.note})`);
+    if (!got.doc.includes("(예상)") || !got.doc.includes("예상 이월 잔액")) problems.push("문서에 예상 표시가 없음");
+    if (got.confirm || !got.print) problems.push(`단추가 잘못됨(확정 ${got.confirm} · 인쇄 ${got.print})`);
+    if (got.wide) problems.push("화면이 옆으로 넘침");
+    await page.screenshot({ path: `${OUT}nextweek_${vp.name}.png` }).catch(() => {});
+    await page.evaluate((d) => { location.hash = `#mgmt/week/${d}`; }, v); await page.waitForTimeout(600);
+    const mg = await page.evaluate(() => document.querySelector("#page-reports").innerText);   // 보이는 글만
+    if (!mg.includes("모두 일치")) problems.push("경영관리 보고 근거가 어긋남");
+    await page.screenshot({ path: `${OUT}nextweek_mgmt_${vp.name}.png` }).catch(() => {});
     await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(300);
   });
 }
@@ -2198,7 +2237,10 @@ async function topbarFits(page, log, vp) {
 
 /** 주간·월간·연간 보고서의 「넣을 항목」 첫 줄을 화면에서 눌러 고르고 뺀다: 보고서에 들어갔다 없어지는지(2026-12-27 확장 없는 기기에서 칸이 막혀 있던 일). */
 async function pickExtras(page, problems) {
-  for (const k of ["week", "month", "year"]) {
+  // 주간에는 넣을 항목이 없다(「실제로 쓸 수 있는 자금」은 월간에만, 2026-12-30): 빈 칸이 뜨지 않는지만 본다.
+  await page.evaluate(() => { location.hash = "#report/week"; }); await page.waitForTimeout(500);
+  if (await page.locator("#report-side li[data-extra]").count()) problems.push("#report/week: 주간에 넣을 항목이 보임");
+  for (const k of ["month", "year"]) {
     await page.evaluate((h) => { location.hash = h; }, `#report/${k}`); await page.waitForTimeout(500);
     const box = page.locator("#report-side li[data-extra] > input").first(), n = () => page.locator("#report .report-doc h2").count(), was = await n();
     if (await box.isDisabled()) { problems.push(`#report/${k}: 「보고서에 넣을 항목」 칸이 막혀 있음`); continue; }
@@ -2246,9 +2288,9 @@ async function withoutExtension(vp) {
     if (!/저장되지 않습니다/.test(await page.evaluate(() => document.querySelector("#report-side .ex-side")?.textContent ?? ""))) problems.push("고른 것이 저장되지 않는다는 안내가 없음");
     // 고른 것은 화면을 옮겨도 남고, 새로고침하면 저장된 대로 돌아간다.
     const go = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await page.waitForTimeout(500); }, box = page.locator("#report-side li[data-extra] > input").first();
-    await go("#report/week"); await box.click(); await page.waitForTimeout(300); await go("#money"); await go("#report/week");
+    await go("#report/month"); await box.click(); await page.waitForTimeout(300); await go("#money"); await go("#report/month");
     if (!(await box.isChecked())) problems.push("다른 화면에 다녀오면 고른 것이 풀림");
-    await page.reload(); await waitReady(page, problems); await go("#report/week");
+    await page.reload(); await waitReady(page, problems); await go("#report/month");
     if (await box.isChecked()) problems.push("새로고침해도 저장된 대로 돌아가지 않음");
   });
   for (const hash of ["#today", "#today/month", "#today/todo", "#report/month"]) {
