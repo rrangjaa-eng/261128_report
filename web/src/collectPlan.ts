@@ -48,12 +48,18 @@ export const COLLECT_GROUPS: CollectGroup[] = [
   { key: "opening", label: "위하고 거래처별초기이월", sub: "계정별 금액(거래처별 값은 작년 장부로 계산)", steps: ["opening"], sources: ["wehago_opening"], moved: ["wehago_opening_trade", "wehago_opening_prev", "wehago_opening_trade_prev"], every: "year", everyLabel: "해마다 1~3월", use: CEO },
 ];
 
+/** 인트라넷의 작년·내년 목록(단계 이름 = 자료 이름): 받는 동안 인트라넷 화면의 연도 칸이 잠시 그 해로 바뀌므로, 매시간 자동 수집에서는 하루 한 번만 받는다(손으로 받을 때는 늘).
+ *  받는 쪽(extension/src/autorun.js)과 보이는 쪽(아래 last)이 이 목록 하나를 쓴다. */
+export const ONCE_A_DAY: ReadonlySet<string> = new Set(["intranet_projects_next", "intranet_projects_prev", "intranet_payments_next", "intranet_payments_prev"]);
+
 /** 따로 받지 않고 해가 바뀔 때 옮겨 두는 자리. */
 export const MOVED_SOURCES: ReadonlySet<string> = new Set(COLLECT_GROUPS.flatMap((g) => g.moved ?? []));
 
 export interface CollectPlanRow extends CollectGroup {
-  /** 묶음 안 자료 중 가장 오래 전에 받은 시각(ISO, by "newest" 면 가장 최근). 없으면 빈칸. */
+  /** 화면의 「마지막 받은 때」(ISO): 매시간 받는 자료 중 가장 오래 전에 받은 때(by "newest" 면 가장 최근). 하루 한 번만 받는 목록(ONCE_A_DAY)은 넣지 않는다. 없으면 빈칸. */
   last: string;
+  /** 받을 때인지·못 받은 것이 남았는지 따지는 때: 하루 한 번만 받는 목록까지 넣은 묶음 전체. */
+  oldest: string;
   due: boolean;
   /** 다음 받을 날(서울 YYYY-MM-DD). 받을 때면 오늘. */
   next: string;
@@ -93,11 +99,13 @@ export function collectPlan(lastBySource: Record<string, string | undefined>, no
   return COLLECT_GROUPS.map((g) => {
     const times = g.sources.map((s) => lastBySource[s]).map((v) => (v ? Date.parse(v) : NaN));
     const newest = g.by === "newest";
-    if (newest ? Number.isNaN(times[0]!) : times.some((x) => Number.isNaN(x))) return { ...g, last: "", due: true, next: today };
+    if (newest ? Number.isNaN(times[0]!) : times.some((x) => Number.isNaN(x))) return { ...g, last: "", oldest: "", due: true, next: today };
     const have = times.filter((x) => !Number.isNaN(x));
     const i = times.indexOf(newest ? Math.max(...have) : Math.min(...have));
+    const hourly = times.filter((_, k) => !ONCE_A_DAY.has(g.sources[k]!));
+    const shown = newest || !hourly.length ? i : times.indexOf(Math.min(...hourly));
     const { due, next } = dueOf(g.every, times[i]!, t);
-    return { ...g, last: lastBySource[g.sources[i]!]!, due, next: due ? today : next };
+    return { ...g, last: lastBySource[g.sources[shown]!]!, oldest: lastBySource[g.sources[i]!]!, due, next: due ? today : next };
   });
 }
 

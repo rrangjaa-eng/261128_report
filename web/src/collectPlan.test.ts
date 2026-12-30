@@ -68,6 +68,21 @@ describe("받을 때 추천(2026-12-08 시안)", () => {
     // 12월 8일, 11월 30일에 받은 작년 분개장: 4월 뒤에 받았으니 최신, 다음은 1월 1일
     expect(row(collectPlan(allAt("2026-11-30T07:37:00Z"), kst("2026-12-08T10:00:00")), "prev")).toMatchObject({ due: false, next: "2027-01-01" });
   });
+  it("자동으로 하루 한 번만 받는 작년·내년 목록은 「마지막 받은 때」를 붙잡지 않는다(2026-12-30 사용자: 17시에 받았는데 두 줄만 17:00)", () => {
+    const now = kst("2026-12-30T17:10:00"), old = "2026-12-30T06:40:00Z", at17 = "2026-12-30T08:00:00Z";
+    const last = { ...allAt(at17), intranet_payments_prev: old, intranet_payments_next: old, intranet_projects_prev: old };
+    for (const key of ["journal", "plan", "pay", "proj"]) expect(row(collectPlan(last, now), key)).toMatchObject({ last: at17, due: false, next: "2026-12-31" });
+    expect(row(collectPlan(last, now), "pay").oldest).toBe(old);
+  });
+  it("작년·내년 목록을 오늘 받지 못했으면 올해 것을 받았어도 받을 때", () => {
+    const last = { ...allAt("2026-12-30T08:00:00Z"), intranet_payments_next: "2026-12-29T08:00:00Z" };
+    expect(row(collectPlan(last, kst("2026-12-30T17:10:00")), "pay")).toMatchObject({ last: "2026-12-30T08:00:00Z", due: true });
+    expect(row(collectPlan({ ...last, intranet_payments_next: undefined }, kst("2026-12-30T17:10:00")), "pay")).toMatchObject({ due: true });
+  });
+  it("매시간 받는 자료끼리는 가장 오래된 때를 보인다(지급 요청 상세만 못 받음)", () => {
+    const last = { ...allAt("2026-12-30T08:00:00Z"), intranet_payment_details: "2026-12-30T07:02:00Z" };
+    expect(row(collectPlan(last, kst("2026-12-30T17:10:00")), "pay").last).toBe("2026-12-30T07:02:00Z");
+  });
   it("dueSteps: 받을 때 된 묶음의 단계만, 순서대로", () => {
     const last = allAt("2026-12-08T00:30:00Z");
     last.wehago_loans = "2026-11-28T08:00:00Z";

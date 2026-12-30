@@ -204,6 +204,22 @@ describe("마지막에 받지 못한 자료(문제 분석 8-1·8-11)", () => {
   });
 });
 
+describe("하루 한 번만 받는 작년·내년 목록(2026-12-30)", () => {
+  const at = (x: Record<string, string>) => all().map((s) => ({ ...s, updatedAt: x[s.source] ?? "2026-12-08T02:00:00Z" }));
+  it("줄에는 매시간 받는 자료의 때를 적고, 펼치면 자료마다 받은 때", () => {
+    const h = draw({ auto: { on: true, ready: true, last: "", next: "" }, summaries: at({ intranet_payments_prev: "2026-12-08T00:00:00Z", intranet_payments_next: "2026-12-08T00:00:00Z", intranet_projects_prev: "2026-12-08T00:00:00Z" }) });
+    for (const k of ["pay", "proj"]) { expect(line(h, k)).toContain("12월 8일 11:00"); expect(line(h, k)).not.toContain("09:00"); expect(body(h, k)).toContain("12월 8일 09:00"); expect(body(h, k)).toContain("하루 한 번"); }
+  });
+  it("그 목록이 다른 날 것이면 줄에도 적는다", () => {
+    const h = draw({ summaries: at({ intranet_payments_next: "2026-12-07T02:00:00Z", intranet_projects_prev: "2026-12-07T02:00:00Z" }) });
+    expect(line(h, "pay")).toContain("내년 목록은 12월 7일 것"); expect(line(h, "pay")).toContain("받을 때"); expect(line(h, "proj")).toContain("작년 목록은 12월 7일 것");
+  });
+  it("그 목록을 못 받은 것은 올해 것을 그 뒤에 받았어도 남긴다", () => {
+    const h = draw({ summaries: at({ intranet_payments_prev: "2026-12-07T02:00:00Z" }), last: { intranet_payments_prev: { at: "2026-12-08T01:00:00Z", state: "못 함", note: "로그인" } } });
+    expect(line(h, "pay")).toContain("받지 못함");
+  });
+});
+
 describe("매시간 자동 수집 한 줄(확장 0.11.48부터)", () => {
   const auto = { on: true, ready: true, last: "2026-12-08T02:00:00Z", next: "2026-12-08T04:00:00Z" };
   const top = (h: string) => h.match(/<td>자동 수집<\/td>[\s\S]*?<\/tr>/)?.[0] ?? "";
