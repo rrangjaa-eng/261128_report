@@ -61,11 +61,12 @@ const missLine = (xs: readonly Miss[]) => (xs.length ? `<b>${esc(when(xs.map((x)
 const olderFirst = (r: CollectPlanRow, first: string | undefined) => (r.by === "newest" && first && r.last && seoulIso(Date.parse(first)) !== seoulIso(Date.parse(r.last)) ? sub(`분개장은 ${mdKo(seoulIso(Date.parse(first)))} 것`) : "");
 
 const yearNames = (sources: readonly string[]) => sources.filter((k) => ONCE_A_DAY.has(k)).map((k) => (k.endsWith("_prev") ? "작년" : "내년")).join("·");
-/** 하루 한 번만 받는 작년·내년 목록을 받은 날이 줄에 적은 날보다 앞이면 그 날도 결과 칸에 적는다(왜 받을 때인지 보이게). 같은 날이면 펼친 「받은 기록」에만. */
+/** 하루 한 번만 받는 작년·내년 목록을 받은 날이 줄에 적은 날보다 앞이면 그 날도 결과 칸에 적는다(왜 받을 때인지 보이게). 받은 날이 서로 다르면 날마다 한 줄. 같은 날이면 펼친 「받은 기록」에만. */
 function onceOlder(r: CollectPlanRow, at: (source: string) => string | undefined): string {
   const day = (iso: string) => seoulIso(Date.parse(iso));
   const old = r.last ? r.sources.filter((k) => ONCE_A_DAY.has(k) && at(k) && day(at(k)!) < day(r.last)) : [];
-  return old.length ? `${yearNames(old)} 목록은 ${mdKo(day(r.oldest))} 것입니다.<br>` : "";
+  const days = [...new Set(old.map((k) => day(at(k)!)))].sort();
+  return days.map((d) => `${yearNames(old.filter((k) => day(at(k)!) === d))} 목록은 ${mdKo(d)} 것입니다.<br>`).join("");
 }
 
 /** 펼친 칸: 맞춰 본 것(누르면 그 점검) · 받은 기록. */

@@ -214,6 +214,12 @@ describe("하루 한 번만 받는 작년·내년 목록(2026-12-30)", () => {
     const h = draw({ summaries: at({ intranet_payments_next: "2026-12-07T02:00:00Z", intranet_projects_prev: "2026-12-07T02:00:00Z" }) });
     expect(line(h, "pay")).toContain("내년 목록은 12월 7일 것"); expect(line(h, "pay")).toContain("받을 때"); expect(line(h, "proj")).toContain("작년 목록은 12월 7일 것");
   });
+  it("작년 것과 내년 것을 받은 날이 다르면 날을 따로, 같으면 한 번만 적는다", () => {
+    const apart = line(draw({ summaries: at({ intranet_payments_prev: "2026-12-06T02:00:00Z", intranet_payments_next: "2026-12-07T02:00:00Z" }) }), "pay");
+    expect(apart).toContain("작년 목록은 12월 6일 것입니다."); expect(apart).toContain("내년 목록은 12월 7일 것입니다."); expect(apart).not.toContain("작년·내년");
+    const same = line(draw({ summaries: at({ intranet_payments_prev: "2026-12-07T02:00:00Z", intranet_payments_next: "2026-12-07T03:00:00Z" }) }), "pay");
+    expect(same.match(/목록은 12월 7일 것입니다\./g)).toHaveLength(1);
+  });
   it("그 목록을 못 받은 것은 올해 것을 그 뒤에 받았어도 남긴다", () => {
     const h = draw({ summaries: at({ intranet_payments_prev: "2026-12-07T02:00:00Z" }), last: { intranet_payments_prev: { at: "2026-12-08T01:00:00Z", state: "못 함", note: "로그인" } } });
     expect(line(h, "pay")).toContain("받지 못함");
