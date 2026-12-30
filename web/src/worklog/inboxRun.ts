@@ -37,11 +37,11 @@ export function runStep(w: Watch, x: { run?: InboxRun | undefined; items: readon
   }
   if (run.state === "late") {
     const next = { ...w, run, msg: w.run?.state === "reading" ? "" : w.msg };
-    return w.wait || w.msg ? next : { ...next, wait: run.askedAt ?? null, before: keysOf(x.items) };   // 늦어진 뒤에 연 창도 끝나면 알린다
+    return w.wait ? next : { ...next, wait: run.askedAt ?? null, before: keysOf(x.items) };   // 늦어진 뒤에 연 창도 끝나면 알린다
   }
   if (!w.wait) return { ...w, run };
   const done = !!x.readAt && Date.parse(x.readAt) >= Date.parse(w.wait);   // 누른 때가 지워진 것(시작 실패)은 다 읽은 것이 아니다
-  return { run, msg: done ? newLines(w.before, keysOf(x.items)) : "", wait: null, before: null };
+  return { run, msg: done ? newLines(w.before, keysOf(x.items)) : w.msg, wait: null, before: null };
 }
 /** 다시 볼 때까지(ms). 읽는 중이면 20초, 늦어지면 1분마다. 누른 지 두 시간이 넘으면 그만 본다(null). */
 export const lookAgain = (w: Watch, now: number): number | null => (!w.wait || now - Date.parse(w.wait) > 120 * 60_000 ? null : w.run?.state === "late" ? 60_000 : 20_000);

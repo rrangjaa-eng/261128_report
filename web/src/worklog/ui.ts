@@ -1122,7 +1122,7 @@ ${r.every === "quarter" || r.every === "year" ? `<div class="ed-field"><label>${
   el.addEventListener("dragstart", (ev) => { const c = (ev.target as HTMLElement).closest<HTMLElement>("[data-card]"); drag = c?.dataset.card ?? ""; if (drag) ev.dataTransfer?.setData("text/plain", drag); });
   el.addEventListener("dragover", (ev) => { if (drag && (ev.target as HTMLElement).closest("[data-stage]")) ev.preventDefault(); });
   el.addEventListener("drop", (ev) => { const to = (ev.target as HTMLElement).closest<HTMLElement>("[data-stage]")?.dataset.stage, key = drag; drag = ""; if (to && key) { ev.preventDefault(); void moveTo(key, to as Stage); } });
-  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); if (!watch.wait) watch = { ...watch, msg: "" }; void loadInbox(); void loadPlans(); note = "";
+  window.addEventListener("hashchange", () => { if (location.hash.startsWith("#log")) { followDay(); if (!reading()) watch = { ...watch, msg: "" }; void loadInbox(); void loadPlans(); note = "";
     if (part() === "write") closeDrawer(true);
     if (!["write", "past"].includes(part()) && openId && !forms.has(el, openId)) openId = null;   // 고치던 글이 있으면 돌아왔을 때 펼친 채로
     render(); } });

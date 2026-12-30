@@ -36,6 +36,14 @@ describe("지금 읽기 상태 넘김", () => {
     const opened = step(NO_WATCH, run("late", 0), ["a"]);   // 늦어진 뒤에 연 창
     expect(lookAgain(opened, T0 + 30 * MIN)).toBe(60_000); expect(step(opened, run("idle", 0), ["a", "b"], at(1)).msg).toContain("새 줄 1건");
   });
+  it("늦어진 뒤 다시 눌러 실패해도 앞의 읽기가 끝나는지 계속 보고, 끝나면 알린다", () => {
+    const late = step(step(pressed, run("reading", 0), ["a"]), run("late", 0), ["a"]), b = step(applyAsk(late, { run: null, msg: "까닭" }), run("late", 0), ["a"]);
+    expect(b.msg).toBe("까닭"); expect(lookAgain(b, T0 + 25 * MIN)).toBe(60_000);
+    expect(step(b, run("idle", 0), ["a", "b"], at(1)).msg).toContain("새 줄 1건");
+  });
+  it("적은 때가 지워졌는데 답만 끊겼어도 실패 까닭이 남는다", () => {
+    expect(step(applyAsk(NO_WATCH, { run: run("reading", 0), msg: "까닭" }), run("idle"), ["a"], at(-9)).msg).toBe("까닭");
+  });
   it("시작하지 못한 것을 지우지도 못했으면 까닭을 읽는 중 글로 덮지 않는다", () => {
     expect(step(applyAsk(NO_WATCH, { run: run("reading", 0), msg: "까닭" }), run("reading", 0), ["a"]).msg).toBe("까닭");
   });
